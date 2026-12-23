@@ -8,6 +8,7 @@ import 'design.dart';
 /// A recurring weekly timetable; no calendar dates are inferred.
 class WeekCalendar extends StatefulWidget {
   final List<Slot> slots;
+  final DateTime? weekStart;
   final List<String> names;
   final Map<String, CoverStyle> styles;
   final bool editing;
@@ -18,6 +19,7 @@ class WeekCalendar extends StatefulWidget {
   const WeekCalendar({
     super.key,
     required this.slots,
+    this.weekStart,
     required this.names,
     this.styles = const {},
     required this.editing,
@@ -32,7 +34,7 @@ class WeekCalendar extends StatefulWidget {
 
 class _WeekCalendarState extends State<WeekCalendar> {
   static const hourHeight = 52.0;
-  static const headerHeight = 38.0;
+  static const baseHeaderHeight = 58.0;
   static const railWidth = 44.0;
   static const dayLabels = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
   final gridKey = GlobalKey();
@@ -236,7 +238,13 @@ class _WeekCalendarState extends State<WeekCalendar> {
   @override
   Widget build(BuildContext context) {
     final palette = MargenPalette.of(context);
-    final today = DateTime.now().weekday;
+    final now = DateTime.now();
+    final start = mondayOf(widget.weekStart ?? now);
+    final today = start == mondayOf(now) ? now.weekday : 0;
+    final headerHeight = math.max(
+      baseHeaderHeight,
+      MediaQuery.textScalerOf(context).scale(36) + 14,
+    );
     return Row(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -324,15 +332,31 @@ class _WeekCalendarState extends State<WeekCalendar> {
                                     color: i + 1 == today ? palette.tint : null,
                                     borderRadius: BorderRadius.circular(7),
                                   ),
-                                  child: Text(
-                                    dayLabels[i],
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w700,
-                                      color: i + 1 == today
-                                          ? palette.accent
-                                          : palette.text,
-                                    ),
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Text(
+                                        dayLabels[i],
+                                        style: TextStyle(
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w700,
+                                          color: i + 1 == today
+                                              ? palette.accent
+                                              : palette.secondary,
+                                        ),
+                                      ),
+                                      Text(
+                                        '${DateTime(start.year, start.month, start.day + i).day}',
+                                        key: ValueKey('day-number-$i'),
+                                        style: TextStyle(
+                                          fontSize: 15,
+                                          fontWeight: FontWeight.w800,
+                                          color: i + 1 == today
+                                              ? palette.accent
+                                              : palette.text,
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                 ),
                               ),
@@ -408,10 +432,12 @@ class _WeekLines extends CustomPainter {
   const _WeekLines(this.line, this.col, this.row, this.today, this.todayTint);
   @override
   void paint(Canvas canvas, Size size) {
-    canvas.drawRect(
-      Rect.fromLTWH((today - 1) * col, 0, col, 24 * row),
-      Paint()..color = todayTint,
-    );
+    if (today >= 1 && today <= 7) {
+      canvas.drawRect(
+        Rect.fromLTWH((today - 1) * col, 0, col, 24 * row),
+        Paint()..color = todayTint,
+      );
+    }
     final pen = Paint()
       ..color = line
       ..strokeWidth = .7;

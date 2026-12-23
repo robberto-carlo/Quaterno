@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'agenda.dart';
@@ -67,6 +68,9 @@ class _MargenAppState extends State<MargenApp> {
   Widget build(BuildContext context) => MaterialApp(
     title: 'Quaterno',
     debugShowCheckedModeBanner: false,
+    locale: const Locale('es'),
+    localizationsDelegates: GlobalMaterialLocalizations.delegates,
+    supportedLocales: const [Locale('es'), Locale('en')],
     theme: margenTheme(),
     darkTheme: margenTheme(dark: true),
     themeMode: mode,
@@ -100,6 +104,7 @@ class _AlbumState extends State<Album> with WidgetsBindingObserver {
   bool editingSchedule = false, movingClass = false;
   bool importingSchedule = false;
   DateTime calendarWeek = mondayOf(DateTime.now());
+  DateTime lastCurrentWeek = mondayOf(DateTime.now());
   bool initialized = false;
   bool starting = true;
   bool brandFinished = false;
@@ -121,6 +126,11 @@ class _AlbumState extends State<Album> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState s) {
     if (s == AppLifecycleState.resumed) {
+      final current = mondayOf(DateTime.now());
+      if (calendarWeek == lastCurrentWeek && current != lastCurrentWeek) {
+        setState(() => calendarWeek = current);
+      }
+      lastCurrentWeek = current;
       active = true;
       if (busy) {
         again = true;
@@ -474,20 +484,112 @@ class _AlbumState extends State<Album> with WidgetsBindingObserver {
       );
       if (picked == null || !mounted) return;
       final draft = parseTecSchedule(picked['text'] as String);
-      final plan = planScheduleImport(draft, names, slots);
-      final confirmed = await sheet<bool>(
-        (_) => Column(
+      final replaceChoices = <String>{};
+      final confirmed = await sheet<bool>((update) {
+        final plan = planScheduleImport(
+          draft,
+          names,
+          slots,
+          replaceConflicts: replaceChoices,
+        );
+        final remainingConflicts = plan.conflicts
+            .where((s) => !replaceChoices.contains(slotKey(s)))
+            .length;
+        return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             title('Revisar horario', 26),
             const SizedBox(height: 8),
             note(
-              '${draft.names.length} ${draft.names.length == 1 ? 'materia' : 'materias'} · ${plan.accepted.length} ${plan.accepted.length == 1 ? 'sesión' : 'sesiones'} para agregar',
+              '${draft.names.length} ${draft.names.length == 1 ? 'materia' : 'materias'} · ${draft.slots.length} sesiones detectadas',
+            ),
+            note(
+              '${plan.accepted.length} para agregar · $remainingConflicts conflictos conservados',
             ),
             if (picked['ocr'] == true)
               note(
                 'El PDF se leyó desde una imagen. Comprueba los días y las horas.',
               ),
+            const SizedBox(height: 12),
+            if (plan.conflicts.isNotEmpty) ...[
+              Text(
+                'Conflictos',
+                style: TextStyle(
+                  color: ink,
+                  fontWeight: FontWeight.w800,
+                  fontSize: 19,
+                ),
+              ),
+              note(
+                'Conserva la clase anterior o usa la nueva solo durante sus fechas. Las fotos y materias quedan intactas.',
+              ),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextButton(
+                      onPressed: () => update(replaceChoices.clear),
+                      child: const Text('Conservar todas'),
+                    ),
+                  ),
+                  Expanded(
+                    child: TextButton(
+                      onPressed: () => update(
+                        () =>
+                            replaceChoices.addAll(plan.conflicts.map(slotKey)),
+                      ),
+                      child: const Text('Usar nuevas'),
+                    ),
+                  ),
+                ],
+              ),
+              for (final slot in plan.conflicts)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: surface(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Nueva: ${slot['name']}',
+                          style: TextStyle(
+                            color: ink,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        note(
+                          '${days[(slot['day'] as int) - 1]} · ${hour(slot['start'])}–${hour(slot['end'])}\n${slot['fromDate']} a ${slot['toDate']}',
+                        ),
+                        const SizedBox(height: 8),
+                        for (final previous
+                            in plan.conflictingClasses[slotKey(slot)] ??
+                                <Slot>[])
+                          note(
+                            'Anterior: ${previous['name']} · ${hour(previous['start'])}–${hour(previous['end'])}',
+                          ),
+                        const SizedBox(height: 10),
+                        SegmentedButton<bool>(
+                          showSelectedIcon: false,
+                          segments: const [
+                            ButtonSegment(
+                              value: false,
+                              label: Text('Anterior'),
+                            ),
+                            ButtonSegment(value: true, label: Text('Nueva')),
+                          ],
+                          selected: {replaceChoices.contains(slotKey(slot))},
+                          onSelectionChanged: (selection) => update(() {
+                            if (selection.first) {
+                              replaceChoices.add(slotKey(slot));
+                            } else {
+                              replaceChoices.remove(slotKey(slot));
+                            }
+                          }),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
             const SizedBox(height: 12),
             for (final name in draft.names) ...[
               Text(
@@ -513,16 +615,6 @@ class _AlbumState extends State<Album> with WidgetsBindingObserver {
               note(
                 '${plan.duplicates} bloques ya existentes; no se duplicarán.',
               ),
-            if (plan.conflicts.isNotEmpty) ...[
-              Text(
-                'Conflictos (no se importarán)',
-                style: TextStyle(color: ink, fontWeight: FontWeight.w800),
-              ),
-              for (final slot in plan.conflicts)
-                note(
-                  '${slot['name']} · ${days[(slot['day'] as int) - 1]} ${hour(slot['start'])} · ${slot['fromDate']}',
-                ),
-            ],
             const SizedBox(height: 16),
             tap(
               'Importar horario',
@@ -532,10 +624,16 @@ class _AlbumState extends State<Album> with WidgetsBindingObserver {
             const SizedBox(height: 8),
             tap('Cancelar', () => Navigator.pop(context, false)),
           ],
-        ),
-      );
+        );
+      });
       if (confirmed != true || !mounted) return;
-      final updated = [...slots, ...plan.accepted];
+      final plan = planScheduleImport(
+        draft,
+        names,
+        slots,
+        replaceConflicts: replaceChoices,
+      );
+      final updated = plan.resultingSlots;
       await channel.invokeMethod('save', settingsJson(plan.names, updated));
       if (!mounted) return;
       setState(() {
@@ -641,6 +739,36 @@ class _AlbumState extends State<Album> with WidgetsBindingObserver {
 
   List<Slot> get visibleWeekSlots => slotsForWeek(slots, calendarWeek);
 
+  String get weekCaption {
+    final end = DateTime(
+      calendarWeek.year,
+      calendarWeek.month,
+      calendarWeek.day + 6,
+    );
+    final firstMonth = months[calendarWeek.month - 1].substring(0, 3);
+    final lastMonth = months[end.month - 1].substring(0, 3);
+    if (calendarWeek.year != end.year) {
+      return '${calendarWeek.day} $firstMonth ${calendarWeek.year} – ${end.day} $lastMonth ${end.year}';
+    }
+    if (calendarWeek.month != end.month) {
+      return '${calendarWeek.day} $firstMonth – ${end.day} $lastMonth ${end.year}';
+    }
+    return '${calendarWeek.day}–${end.day} $firstMonth ${end.year}';
+  }
+
+  Future<void> chooseWeek() async {
+    final date = await showDatePicker(
+      context: context,
+      initialDate: calendarWeek,
+      firstDate: DateTime(1900),
+      lastDate: DateTime(2200, 12, 31),
+      helpText: 'Elegir semana',
+      cancelText: 'Cancelar',
+      confirmText: 'Ver semana',
+    );
+    if (date != null && mounted) setState(() => calendarWeek = mondayOf(date));
+  }
+
   Widget calendarPage() => Padding(
     padding: const EdgeInsets.fromLTRB(14, 12, 12, 0),
     child: Column(
@@ -660,45 +788,57 @@ class _AlbumState extends State<Album> with WidgetsBindingObserver {
             ),
           ],
         ),
-        if (slots.any((s) => s['fromDate'] != null))
-          Row(
-            children: [
-              action(
-                Icons.chevron_left,
-                'Semana anterior',
-                () => setState(
-                  () => calendarWeek = DateTime(
-                    calendarWeek.year,
-                    calendarWeek.month,
-                    calendarWeek.day - 7,
+        Row(
+          children: [
+            action(
+              Icons.chevron_left,
+              'Semana anterior',
+              () => setState(
+                () => calendarWeek = DateTime(
+                  calendarWeek.year,
+                  calendarWeek.month,
+                  calendarWeek.day - 7,
+                ),
+              ),
+            ),
+            Expanded(
+              child: TextButton(
+                key: const ValueKey('choose-week'),
+                onPressed: chooseWeek,
+                style: TextButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 2),
+                ),
+                child: Text(
+                  weekCaption,
+                  textAlign: TextAlign.center,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: ink,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
               ),
-              Expanded(
-                child: Center(
-                  child: note(
-                    '${day(calendarWeek)} – ${day(DateTime(calendarWeek.year, calendarWeek.month, calendarWeek.day + 6))}',
-                  ),
+            ),
+            action(
+              Icons.chevron_right,
+              'Semana siguiente',
+              () => setState(
+                () => calendarWeek = DateTime(
+                  calendarWeek.year,
+                  calendarWeek.month,
+                  calendarWeek.day + 7,
                 ),
               ),
-              action(
-                Icons.chevron_right,
-                'Semana siguiente',
-                () => setState(
-                  () => calendarWeek = DateTime(
-                    calendarWeek.year,
-                    calendarWeek.month,
-                    calendarWeek.day + 7,
-                  ),
-                ),
-              ),
-              TextButton(
-                onPressed: () =>
-                    setState(() => calendarWeek = mondayOf(DateTime.now())),
-                child: const Text('Hoy'),
-              ),
-            ],
-          ),
+            ),
+            TextButton(
+              onPressed: () =>
+                  setState(() => calendarWeek = mondayOf(DateTime.now())),
+              child: const Text('Hoy'),
+            ),
+          ],
+        ),
         note(weeklyScheduleSummary(visibleWeekSlots)),
         const SizedBox(height: 9),
         if (editingSchedule)
@@ -711,10 +851,12 @@ class _AlbumState extends State<Album> with WidgetsBindingObserver {
             child: note('Arrastra para mover. Toca para editar.'),
           )
         else
-          note('Desliza la semana. Toca para agregar.'),
+          note('Desliza para ver días y horas. Toca para agregar.'),
         const SizedBox(height: 9),
         Expanded(
           child: WeekCalendar(
+            key: ValueKey(dateKey(calendarWeek)),
+            weekStart: calendarWeek,
             slots: visibleWeekSlots,
             names: names,
             styles: styles,
@@ -939,9 +1081,9 @@ class _AlbumState extends State<Album> with WidgetsBindingObserver {
               ),
               const SizedBox(height: 18),
               Text(
-                old?['fromDate'] == null
+                old?['fromDate'] == null && old?['toDate'] == null
                     ? 'Se repite cada semana'
-                    : 'Vigencia: ${old!['fromDate']} a ${old['toDate']}',
+                    : 'Vigencia: ${old?['fromDate'] ?? 'sin fecha inicial'} a ${old?['toDate'] ?? 'sin fecha final'}',
                 style: TextStyle(
                   color: muted,
                   fontWeight: FontWeight.w600,

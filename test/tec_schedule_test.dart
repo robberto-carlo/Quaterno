@@ -146,7 +146,28 @@ Salón 101
       expect(settings['slots'][0]['fromDate'], '2026-08-10');
       expect(settings['slots'][0]['toDate'], '2026-09-13');
       expect(find.byTooltip('Semana siguiente'), findsOneWidget);
-      expect(find.textContaining('10 de agosto'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('choose-week')),
+          matching: find.textContaining('ago 2026'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        tester.widget<Text>(find.byKey(const ValueKey('day-number-0'))).data,
+        '10',
+      );
+      await tester.tap(find.byTooltip('Semana siguiente'));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<Text>(find.byKey(const ValueKey('day-number-0'))).data,
+        '17',
+      );
+      await tester.tap(find.byKey(const ValueKey('choose-week')));
+      await tester.pumpAndSettle();
+      expect(find.text('Elegir semana'), findsOneWidget);
+      await tester.tap(find.text('Cancelar'));
+      await tester.pumpAndSettle();
     },
   );
   test('IRIS public example pattern: different daily times and subperiods', () {
@@ -175,5 +196,133 @@ MTY | Edificio | 807
     expect(course(DateTime(2026, 11, 4, 12), data.slots), 'Materia 2');
     expect(course(DateTime(2026, 10, 2, 18), data.slots), 'Materia 1');
     expect(course(DateTime(2026, 12, 7, 14), data.slots), '');
+  });
+  test(
+    'replacing an existing recurring class keeps dates outside imported period',
+    () {
+      final original = {'name': 'Manual', 'day': 1, 'start': 605, 'end': 685};
+      final incoming = parseTecSchedule('''
+Mi horario
+Unidad de formación: X1000
+Materia A
+Lun 10:05 - 11:25
+10.08.2026 - 13.09.2026
+''');
+      final draft = planScheduleImport(incoming, ['Manual'], [original]);
+      expect(draft.accepted, isEmpty);
+      expect(draft.resultingSlots, [original]);
+      final key = slotKey(draft.conflicts.single);
+      final replaced = planScheduleImport(
+        incoming,
+        ['Manual'],
+        [original],
+        replaceConflicts: {key},
+      );
+      expect(replaced.accepted.length, 1);
+      expect(replaced.resultingSlots.length, 3);
+      expect(
+        course(DateTime(2026, 8, 3, 10, 30), replaced.resultingSlots),
+        'Manual',
+      );
+      expect(
+        course(DateTime(2026, 8, 10, 10, 30), replaced.resultingSlots),
+        'Materia A',
+      );
+      expect(
+        course(DateTime(2026, 9, 14, 10, 30), replaced.resultingSlots),
+        'Manual',
+      );
+      final again = planScheduleImport(
+        incoming,
+        replaced.names,
+        replaced.resultingSlots,
+      );
+      expect(again.duplicates, 1);
+      expect(again.resultingSlots.length, 3);
+    },
+  );
+  test('replacement of a dated class only removes overlapping occurrences', () {
+    final previous = {
+      'name': 'Anterior',
+      'day': 1,
+      'start': 600,
+      'end': 660,
+      'fromDate': '2026-08-10',
+      'toDate': '2026-10-05',
+    };
+    final next = {
+      'name': 'Nueva',
+      'day': 1,
+      'start': 600,
+      'end': 660,
+      'fromDate': '2026-09-07',
+      'toDate': '2026-09-21',
+    };
+    final plan = planScheduleImport(
+      TecSchedule(['Nueva'], [next], []),
+      ['Anterior'],
+      [previous],
+      replaceConflicts: {slotKey(next)},
+    );
+    expect(
+      course(DateTime(2026, 8, 31, 10, 15), plan.resultingSlots),
+      'Anterior',
+    );
+    expect(course(DateTime(2026, 9, 14, 10, 15), plan.resultingSlots), 'Nueva');
+    expect(
+      course(DateTime(2026, 9, 28, 10, 15), plan.resultingSlots),
+      'Anterior',
+    );
+    expect(course(DateTime(2026, 10, 12, 10, 15), plan.resultingSlots), '');
+  });
+  testWidgets('conflict choice changes preview only until confirmed', (
+    tester,
+  ) async {
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    String? saved;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'settings') {
+        return '{"names":["Manual"],"slots":[{"name":"Manual","day":1,"start":605,"end":685}]}';
+      }
+      if (call.method == 'pickSchedule') {
+        return {
+          'text':
+              'Mi horario\nUnidad de formación: X1000\nMateria A\nLun 10:05 - 11:25\n10.08.2026 - 13.09.2026',
+          'ocr': false,
+        };
+      }
+      if (call.method == 'save') {
+        saved = call.arguments as String;
+        return null;
+      }
+      return {'access': 2, 'items': [], 'errors': 0, 'remaining': 0};
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    await tester.binding.setSurfaceSize(const Size(390, 850));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(const MaterialApp(home: Album()));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Horario'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Agregar'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Importar horario del Tec'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Anterior: Manual'), findsOneWidget);
+    expect(find.textContaining('0 para agregar'), findsOneWidget);
+    await tester.ensureVisible(find.text('Nueva'));
+    await tester.tap(find.text('Nueva'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('1 para agregar'), findsOneWidget);
+    expect(saved, isNull);
+    await tester.ensureVisible(find.text('Importar horario'));
+    await tester.tap(find.text('Importar horario'));
+    await tester.pumpAndSettle();
+    final decoded = jsonDecode(saved!);
+    final List<Slot> imported = List<Slot>.from(decoded['slots']);
+    expect(course(DateTime(2026, 8, 3, 10, 30), imported), 'Manual');
+    expect(course(DateTime(2026, 8, 10, 10, 30), imported), 'Materia A');
+    expect(course(DateTime(2026, 9, 14, 10, 30), imported), 'Manual');
   });
 }
