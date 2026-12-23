@@ -100,7 +100,7 @@ class MainActivity : FlutterActivity() {
                 else -> (if(call.method=="image") thumbnails else queue).execute {
                     try{
                         r.success(when(call.method){
-                            "scan" -> scan()
+                            "scan" -> scan(ClassSchedule(call.argument<List<Map<String, Any?>>>("slots").orEmpty()))
                             "image" -> readPhoto(
                                 Uri.parse(call.argument<String>("id")),
                                 call.argument<Int>("size")!!
@@ -399,17 +399,18 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    private fun scan(): Map<String, Any> {
+    private fun scan(schedule: ClassSchedule): Map<String, Any> {
         val items = mutableListOf<Map<String, Any>>()
         val seen = mutableSetOf<String>()
         var failures = 0
         var processed = 0
         var remaining = 0
 
-        fun add(id: String, src: String, time: Long, version: Long, screen: Boolean) {
+        fun add(id: String, src: String, time: Long, version: Long, screen: Boolean, added: Long = 0) {
             if (!seen.add(id)) return
             val tag = prefs.getString("tag$id", null)
             if (tag == "!") return
+            val suggested = if (tag == null) schedule.subject(time) ?: return else ""
             val key = "v7:$id:$version"
             var state = if (tag != null) NOTE else prefs.getInt(key, UNCLASSIFIED)
             if (state < EXCLUDED) {
@@ -435,9 +436,12 @@ class MainActivity : FlutterActivity() {
                 }
             }
             if (state > EXCLUDED) {
+                // A conflicting schedule requires confirmation, even for a clear note.
+                if (tag == null && suggested.isEmpty()) state = REVIEW
                 items.add(mapOf(
-                    "id" to id, "src" to src, "time" to time, "version" to version,
-                    "state" to state, "tag" to (tag ?: ""), "fixed" to (tag != null)
+                    "id" to id, "src" to src, "time" to (time.takeIf { it > 0 } ?: added), "version" to version,
+                    "state" to state, "tag" to (tag ?: ""), "fixed" to (tag != null),
+                    "suggested" to suggested
                 ))
             }
         }
@@ -471,8 +475,8 @@ class MainActivity : FlutterActivity() {
                     val screen = Regex("screenshot|captura de pantalla|screen_shot").containsMatchIn(path + name)
                     if (!screen && !path.contains("/camera/") && path != "dcim/" && !path.contains("opencamera")) continue
                     val id = ContentUris.withAppendedId(base, cursor.getLong(0)).toString()
-                    val time = cursor.getLong(1).takeIf { it > 0 } ?: cursor.getLong(2) * 1000
-                    add(id, id, time, cursor.getLong(3), screen)
+                    val time = cursor.getLong(1)
+                    add(id, id, time, cursor.getLong(3), screen, cursor.getLong(2) * 1000)
                 }
             }
         }

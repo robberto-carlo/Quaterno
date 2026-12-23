@@ -4,7 +4,7 @@ Quaterno es una aplicación Android para estudiantes que organiza las fotografí
 
 ## Funciones
 
-- Detecta fotografías de apuntes tomadas con la cámara. Las imágenes ambiguas aparecen en **Por revisar**.
+- Detecta fotografías de apuntes tomadas con la cámara únicamente dentro del horario vigente, con 15 minutos de margen antes y después de cada clase. Sin horario no analiza fotos automáticamente. Las imágenes ambiguas aparecen en **Por revisar**.
 - Organiza apuntes por materia y fecha mediante un horario semanal editable. También permite agregar imágenes manualmente.
 - Importa horarios PDF de IRIS del Tec de Monterrey, con vista previa, fechas de vigencia y selección de conflictos.
 - Permite personalizar las portadas y elegir entre los temas Papel y Tinta.
@@ -35,6 +35,8 @@ flutter analyze
 flutter test --concurrency=1
 flutter build apk --release --target-platform android-arm64 --split-per-abi
 ```
+
+Las pruebas nativas del filtro horario se pueden ejecutar con Kotlin/JVM (sin Android): compila `ClassSchedule.kt` y `test/native/ClassScheduleTest.kt` juntos y ejecuta `dev.carlo.margen.ClassScheduleTestKt`.
 
 El APK local usa una firma de depuración para las pruebas. Para distribuirlo como APK de producción, configura una clave de firma propia y mantenla fuera del repositorio.
 

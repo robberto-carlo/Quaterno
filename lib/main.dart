@@ -174,7 +174,7 @@ class _AlbumState extends State<Album> with WidgetsBindingObserver {
       if (action != null) await channel.invokeMethod(action, target);
       do {
         again = false;
-        final data = await channel.invokeMethod('scan');
+        final data = await channel.invokeMethod('scan', {'slots': slots});
         if (!mounted || !active) break;
 
         access = data['access'];
@@ -233,7 +233,7 @@ class _AlbumState extends State<Album> with WidgetsBindingObserver {
       ? p['tag']
       : p['time'] == 0
       ? ''
-      : course(date(p), slots);
+      : (p['suggested'] as String? ?? course(date(p), slots));
   String label(String name) => name.isEmpty ? 'Sin materia' : name;
   Widget title(String value, [double size = 34]) => Text(
     value,
@@ -688,6 +688,7 @@ class _AlbumState extends State<Album> with WidgetsBindingObserver {
           calendarWeek = mondayOf(DateTime.parse(starts.first));
         }
       });
+      unawaited(sync());
       touchFeedback(confirm: true);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -763,6 +764,7 @@ class _AlbumState extends State<Album> with WidgetsBindingObserver {
       await channel.invokeMethod('save', settingsJson(names, updated));
       if (!mounted) return;
       setState(() => slots = updated);
+      unawaited(sync());
       touchFeedback(confirm: true);
     } catch (_) {
       if (mounted) {
@@ -1333,7 +1335,10 @@ class _AlbumState extends State<Album> with WidgetsBindingObserver {
     updated.sort((a, b) => (a['start'] as int).compareTo(b['start'] as int));
     try {
       await channel.invokeMethod('save', settingsJson(names, updated));
-      if (mounted) setState(() => slots = updated);
+      if (mounted) {
+        setState(() => slots = updated);
+        unawaited(sync());
+      }
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -1454,42 +1459,26 @@ class _AlbumState extends State<Album> with WidgetsBindingObserver {
               update(() => shown = candidates[index]);
             }
 
-            final stackedHeader =
-                MediaQuery.sizeOf(context).width < 350 ||
-                MediaQuery.textScalerOf(context).scale(16) > 22;
-
-            Widget navigationControls() => Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (candidates.length > 1)
-                  IconButton(
-                    tooltip: 'Foto anterior',
-                    onPressed: current > 0 && !saving
-                        ? () => select(current - 1)
-                        : null,
-                    icon: const Icon(Icons.chevron_left_rounded),
-                    color: Colors.white,
-                    disabledColor: Colors.white38,
-                  ),
-                Text(
-                  '${current + 1} de ${candidates.length}',
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                if (candidates.length > 1)
-                  IconButton(
-                    tooltip: 'Foto siguiente',
-                    onPressed: current < candidates.length - 1 && !saving
-                        ? () => select(current + 1)
-                        : null,
-                    icon: const Icon(Icons.chevron_right_rounded),
-                    color: Colors.white,
-                    disabledColor: Colors.white38,
-                  ),
-              ],
+            Widget sideArrow(bool previous) => IconButton(
+              tooltip: previous ? 'Foto anterior' : 'Foto siguiente',
+              onPressed:
+                  !saving &&
+                      (previous ? current > 0 : current < candidates.length - 1)
+                  ? () => select(current + (previous ? -1 : 1))
+                  : null,
+              icon: Icon(
+                previous
+                    ? Icons.chevron_left_rounded
+                    : Icons.chevron_right_rounded,
+              ),
+              style: IconButton.styleFrom(
+                backgroundColor: const Color(0xcc171b2b),
+                disabledBackgroundColor: const Color(0x66171b2b),
+                foregroundColor: Colors.white,
+                disabledForegroundColor: Colors.white38,
+                side: const BorderSide(color: Colors.white30),
+                minimumSize: const Size(48, 48),
+              ),
             );
 
             Future<void> applyInViewer(String value) async {
@@ -1610,30 +1599,51 @@ class _AlbumState extends State<Album> with WidgetsBindingObserver {
                                   ],
                                 ),
                               ),
-                              if (!stackedHeader &&
-                                  (reviewing || candidates.length > 1))
-                                navigationControls(),
+                              if (reviewing || candidates.length > 1)
+                                Text(
+                                  '${current + 1} de ${candidates.length}',
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
                             ],
                           ),
                         ),
-                        if (stackedHeader &&
-                            (reviewing || candidates.length > 1))
-                          navigationControls(),
                         Expanded(
                           child: Padding(
                             padding: const EdgeInsets.symmetric(
                               horizontal: 8,
                               vertical: 4,
                             ),
-                            child: SwipePhoto(
-                              key: ValueKey(shown['id']),
-                              onPrevious: current > 0 && !saving
-                                  ? () => select(current - 1)
-                                  : null,
-                              onNext: current < candidates.length - 1 && !saving
-                                  ? () => select(current + 1)
-                                  : null,
-                              child: Center(child: photo(shown, large: true)),
+                            child: Stack(
+                              fit: StackFit.expand,
+                              children: [
+                                SwipePhoto(
+                                  key: ValueKey(shown['id']),
+                                  onPrevious: current > 0 && !saving
+                                      ? () => select(current - 1)
+                                      : null,
+                                  onNext:
+                                      current < candidates.length - 1 && !saving
+                                      ? () => select(current + 1)
+                                      : null,
+                                  child: Center(
+                                    child: photo(shown, large: true),
+                                  ),
+                                ),
+                                if (candidates.length > 1) ...[
+                                  Align(
+                                    alignment: Alignment.centerLeft,
+                                    child: sideArrow(true),
+                                  ),
+                                  Align(
+                                    alignment: Alignment.centerRight,
+                                    child: sideArrow(false),
+                                  ),
+                                ],
+                              ],
                             ),
                           ),
                         ),
@@ -2261,7 +2271,7 @@ class _AlbumState extends State<Album> with WidgetsBindingObserver {
         title('Tus fotos de clase, juntas.', 26),
         const SizedBox(height: 10),
         note(
-          'Toma fotos con tu cámara de siempre. Quaterno encuentra tus apuntes sin subirlos a internet.',
+          'Quaterno busca apuntes de tu horario de clase, con 15 minutos de margen. No sube tus fotos a internet.',
         ),
         const SizedBox(height: 24),
         tap(
@@ -2709,7 +2719,9 @@ class _AlbumState extends State<Album> with WidgetsBindingObserver {
                                       ),
                                       const SizedBox(height: 10),
                                       note(
-                                        'Cuando tomes una foto de clase, vuelve a Quaterno para encontrarla.',
+                                        slots.isEmpty
+                                            ? 'Agrega tu horario para encontrar fotos de clase automáticamente.'
+                                            : 'Solo buscamos fotos de clase, hasta 15 minutos antes o después.',
                                       ),
                                       const SizedBox(height: 18),
                                       tap(
