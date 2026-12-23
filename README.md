@@ -49,3 +49,9 @@ En Nueva materia o Editar materia, toca Cambiar portada. Elige una ilustración 
 ### Miniaturas (1.4.5)
 
 Las portadas automáticas con foto ocupan toda la miniatura, sin un marco de cuaderno dentro. Las portadas elegidas por el usuario conservan su ilustración o imagen y sus colores. Durante la carga no se superpone un icono de foto; los fallos de lectura mantienen un indicador de error y no alteran el original.
+
+### Importar horario del Tec (1.5.0)
+
+En IRIS, abre **Mi horario guardado → Descargar horario** (PDF). En Quaterno ve a **Horario → Agregar → Importar horario del Tec**, selecciona el archivo y revisa la vista previa. Procesamiento local, sin cuentas ni Internet. El PDF con una materia sin horario añade únicamente su materia si confirmas. Las clases con fecha y hora válidas conservan su vigencia; navega por semanas para consultar cambios entre períodos. Reimportar el mismo horario no duplica los bloques, y los conflictos con clases existentes se muestran y quedan sin importar. No se borran datos existentes.
+
+El parser también reconoce el texto de la vista Detalle de MiTec (fecha, código, días y horas); el PDF impreso de MiTec aún no está verificado en un archivo real. No se identificó exportación JSON/ICS oficial de IRIS. En Android 15+ se lee texto del PDF; para documentos sin texto o versiones anteriores se usa el OCR local ya incluido, con revisión obligatoria. No se infieren horas ni fechas; si el formato no se reconoce, no se guarda nada. Selecciona solo PDF de origen conocido (hasta 20 MiB y 30 páginas).

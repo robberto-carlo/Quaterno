@@ -1,0 +1,179 @@
+import 'dart:convert';
+import 'package:flutter/material.dart';
+import 'package:margen/main.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:margen/agenda.dart';
+import 'package:margen/tec_schedule.dart';
+
+void main() {
+  const noTime = '''
+Mi horario
+Unidades de formación: 1
+Unidades de Formación Complementarias
+Unidad de formación: WA1090
+Servicio comunitario
+Docente   Sub-períodos 1-3 | 101 | CRN 999
+Presencial
+Sin horario asignado
+-
+MTY | Edificio Indefinido | Servicio Social
+''';
+  const iris = '''
+Mi horario
+Unidad de formación: C1000
+Materia A
+Docente Sub-período 1 | 101 | CRN 1
+Lun, Jue 10:05 - 11:25 Presencial
+10.08.2026 - 13.09.2026
+MTY | Aulas II | 100
+Unidad de formación: C1001
+Materia B
+Docente Sub-período 2 | 201 | CRN 2
+Lun, Jue 10:05 - 11:25
+21.09.2026 - 25.10.2026
+MTY | Aulas II | 101
+''';
+  test('IRIS without assigned hours creates only subject', () {
+    final data = parseTecSchedule(noTime);
+    expect(data.names, ['Servicio comunitario']);
+    expect(data.slots, isEmpty);
+    expect(data.unscheduled, data.names);
+  });
+  test('IRIS separates term ranges for the same times', () {
+    final data = parseTecSchedule(iris);
+    expect(data.names, ['Materia A', 'Materia B']);
+    expect(data.slots.length, 4);
+    expect(data.slots.map((s) => s['day']), [1, 4, 1, 4]);
+    expect(course(DateTime(2026, 8, 10, 10, 30), data.slots), 'Materia A');
+    expect(course(DateTime(2026, 9, 21, 10, 30), data.slots), 'Materia B');
+    expect(course(DateTime(2026, 9, 14, 10, 30), data.slots), '');
+    expect(slotsForWeek(data.slots, DateTime(2026, 9, 21)).length, 2);
+    expect(slotsOverlap(data.slots[0], data.slots[2]), false);
+  });
+  test('MiTec detail uses individual day abbreviations, not a range', () {
+    final data = parseTecSchedule('''
+Horarios
+10-08-2026 al 13-09-2026
+TC1000.123 Fundamentos
+CRN 100
+Profesor Titular: Docente
+Lu-Ju
+10:05 a 11:25 hrs
+Aulas II
+Salón 101
+''');
+    expect(data.names, ['Fundamentos']);
+    expect(data.slots.map((s) => s['day']), [1, 4]);
+    expect(data.slots.first['fromDate'], '2026-08-10');
+  });
+  test('multiple IRIS day/time rows share one documented period', () {
+    final original = iris.replaceFirst(
+      'Lun, Jue 10:05 - 11:25 Presencial',
+      'Lun, Jue 10:05 - 11:25 Presencial\nMar 09:00 - 10:00',
+    );
+    expect(parseTecSchedule(original).slots.length, 5);
+  });
+  test('dates and invalid times never produce a guessed block', () {
+    final data = parseTecSchedule(
+      iris.replaceFirst('10.08.2026 - 13.09.2026', '38.08.2026 - 13.09.2026'),
+    );
+    expect(data.unscheduled, ['Materia A']);
+    expect(data.slots.length, 2);
+    expect(() => parseTecSchedule('Otro archivo'), throwsFormatException);
+  });
+  test(
+    'import preview preserves manual classes and skips duplicate or conflict',
+    () {
+      final draft = parseTecSchedule(iris);
+      final existing = [
+        draft.slots[0],
+        {'name': 'Manual', 'day': 4, 'start': 605, 'end': 685},
+      ];
+      final plan = planScheduleImport(draft, ['Materia A', 'Manual'], existing);
+      expect(plan.names, ['Materia A', 'Manual', 'Materia B']);
+      expect(plan.duplicates, 1);
+      expect(plan.conflicts.length, 2);
+      expect(plan.accepted.length, 1);
+      expect(existing.length, 2);
+    },
+  );
+  test('a short date range cannot generate the wrong weekday', () {
+    final slot = {
+      'name': 'Clase',
+      'day': 7,
+      'start': 600,
+      'end': 660,
+      'fromDate': '2026-08-10',
+      'toDate': '2026-08-12',
+    };
+    expect(slotOccursInRange(slot), false);
+    expect(slotsForWeek([slot], DateTime(2026, 8, 10)), isEmpty);
+  });
+  testWidgets(
+    'confirmed import saves dates, preserves subjects, and switches weeks',
+    (tester) async {
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      String? saved;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method == 'settings') return '{"names":["Manual"],"slots":[]}';
+        if (call.method == 'pickSchedule') return {'text': iris, 'ocr': false};
+        if (call.method == 'save') {
+          saved = call.arguments as String;
+          return null;
+        }
+        return {'access': 2, 'items': [], 'errors': 0, 'remaining': 0};
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      await tester.binding.setSurfaceSize(const Size(390, 850));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(const MaterialApp(home: Album()));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Horario'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Agregar'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Importar horario del Tec'));
+      await tester.pumpAndSettle();
+      expect(find.text('Revisar horario'), findsOneWidget);
+      expect(saved, isNull);
+      await tester.ensureVisible(find.text('Importar horario'));
+      await tester.tap(find.text('Importar horario'));
+      await tester.pumpAndSettle();
+      final settings = jsonDecode(saved!);
+      expect(settings['names'], ['Manual', 'Materia A', 'Materia B']);
+      expect(settings['slots'].length, 4);
+      expect(settings['slots'][0]['fromDate'], '2026-08-10');
+      expect(settings['slots'][0]['toDate'], '2026-09-13');
+      expect(find.byTooltip('Semana siguiente'), findsOneWidget);
+      expect(find.textContaining('10 de agosto'), findsOneWidget);
+    },
+  );
+  test('IRIS public example pattern: different daily times and subperiods', () {
+    final data = parseTecSchedule('''
+Mi horario
+Unidad de formación: X1000
+Materia 1
+Docente Sub-período 2 | 202 | CRN 100
+Mar, Vie 17:00 - 19:00 Presencial
+22.09.2026 - 23.10.2026
+MTY | Edificio | 506
+Unidad de formación: X1001
+Materia 2
+Docente Sub-período 3 | 301 | CRN 101
+Presencial
+Lun, Jue 13:00 - 15:00
+Mar, Mié, Vie 11:00 - 15:00
+02.11.2026 - 04.12.2026
+MTY | Edificio | 807
+''');
+    expect(data.slots.length, 7);
+    expect(
+      data.slots.where((s) => s['name'] == 'Materia 2').map((s) => s['day']),
+      [1, 4, 2, 3, 5],
+    );
+    expect(course(DateTime(2026, 11, 4, 12), data.slots), 'Materia 2');
+    expect(course(DateTime(2026, 10, 2, 18), data.slots), 'Materia 1');
+    expect(course(DateTime(2026, 12, 7, 14), data.slots), '');
+  });
+}

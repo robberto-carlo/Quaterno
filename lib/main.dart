@@ -6,6 +6,7 @@ import 'agenda.dart';
 import 'design.dart';
 import 'week_calendar.dart';
 import 'startup.dart';
+import 'tec_schedule.dart';
 import 'schedule_pickers.dart';
 import 'cover_picker.dart';
 
@@ -97,6 +98,8 @@ class _AlbumState extends State<Album> with WidgetsBindingObserver {
   List<Map> items = [];
   int tab = 0, access = 0, remaining = 0;
   bool editingSchedule = false, movingClass = false;
+  bool importingSchedule = false;
+  DateTime calendarWeek = mondayOf(DateTime.now());
   bool initialized = false;
   bool starting = true;
   bool brandFinished = false;
@@ -425,6 +428,7 @@ class _AlbumState extends State<Album> with WidgetsBindingObserver {
   }
 
   Future<void> addSchedule() async {
+    if (importingSchedule) return;
     final choice = await sheet<String>(
       (_) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -450,7 +454,7 @@ class _AlbumState extends State<Album> with WidgetsBindingObserver {
           scheduleOption(
             Icons.file_upload_outlined,
             'Importar horario del Tec',
-            'Desde un archivo · Próximamente',
+            'PDF de IRIS · Descargar horario',
             () => Navigator.pop(context, 'import'),
           ),
         ],
@@ -458,21 +462,111 @@ class _AlbumState extends State<Album> with WidgetsBindingObserver {
     );
     if (!mounted) return;
     if (choice == 'manual') await schedule();
-    if (choice == 'import') {
-      await sheet<void>(
+    if (choice == 'import') await importTecSchedule();
+  }
+
+  Future<void> importTecSchedule() async {
+    if (importingSchedule) return;
+    setState(() => importingSchedule = true);
+    try {
+      final picked = await channel.invokeMapMethod<String, dynamic>(
+        'pickSchedule',
+      );
+      if (picked == null || !mounted) return;
+      final draft = parseTecSchedule(picked['text'] as String);
+      final plan = planScheduleImport(draft, names, slots);
+      final confirmed = await sheet<bool>(
         (_) => Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            title('Importar horario del Tec', 25),
-            const SizedBox(height: 12),
+            title('Revisar horario', 26),
+            const SizedBox(height: 8),
             note(
-              'Aún falta adaptar el formato de archivo que descargas del Tec. Por ahora puedes crear clases manualmente.',
+              '${draft.names.length} ${draft.names.length == 1 ? 'materia' : 'materias'} · ${plan.accepted.length} ${plan.accepted.length == 1 ? 'sesión' : 'sesiones'} para agregar',
             ),
-            const SizedBox(height: 18),
-            tap('Entendido', () => Navigator.pop(context), primary: true),
+            if (picked['ocr'] == true)
+              note(
+                'El PDF se leyó desde una imagen. Comprueba los días y las horas.',
+              ),
+            const SizedBox(height: 12),
+            for (final name in draft.names) ...[
+              Text(
+                name,
+                style: TextStyle(color: ink, fontWeight: FontWeight.w800),
+              ),
+              if (draft.unscheduled.contains(name))
+                note(
+                  draft.slots.any((s) => s['name'] == name)
+                      ? 'Algunas sesiones no tienen horario confirmado; no se agregarán.'
+                      : 'Sin horario confirmado en el PDF. Solo se crea la materia.',
+                ),
+              for (final slot in draft.slots.where((s) => s['name'] == name))
+                Padding(
+                  padding: const EdgeInsets.only(top: 3),
+                  child: note(
+                    '${days[(slot['day'] as int) - 1]} · ${hour(slot['start'])}–${hour(slot['end'])}\n${slot['fromDate']} a ${slot['toDate']}',
+                  ),
+                ),
+              const SizedBox(height: 12),
+            ],
+            if (plan.duplicates > 0)
+              note(
+                '${plan.duplicates} bloques ya existentes; no se duplicarán.',
+              ),
+            if (plan.conflicts.isNotEmpty) ...[
+              Text(
+                'Conflictos (no se importarán)',
+                style: TextStyle(color: ink, fontWeight: FontWeight.w800),
+              ),
+              for (final slot in plan.conflicts)
+                note(
+                  '${slot['name']} · ${days[(slot['day'] as int) - 1]} ${hour(slot['start'])} · ${slot['fromDate']}',
+                ),
+            ],
+            const SizedBox(height: 16),
+            tap(
+              'Importar horario',
+              () => Navigator.pop(context, true),
+              primary: true,
+            ),
+            const SizedBox(height: 8),
+            tap('Cancelar', () => Navigator.pop(context, false)),
           ],
         ),
       );
+      if (confirmed != true || !mounted) return;
+      final updated = [...slots, ...plan.accepted];
+      await channel.invokeMethod('save', settingsJson(plan.names, updated));
+      if (!mounted) return;
+      setState(() {
+        names = plan.names;
+        slots = updated;
+        if (plan.accepted.isNotEmpty) {
+          final starts =
+              plan.accepted.map((s) => s['fromDate'] as String).toList()
+                ..sort();
+          calendarWeek = mondayOf(DateTime.parse(starts.first));
+        }
+      });
+      touchFeedback(confirm: true);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Horario importado · ${plan.accepted.length} bloques nuevos',
+          ),
+        ),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'No se pudo reconocer el horario. Selecciona el PDF de IRIS o MiTec y comprueba que tenga texto.',
+          ),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => importingSchedule = false);
     }
   }
 
@@ -545,6 +639,8 @@ class _AlbumState extends State<Album> with WidgetsBindingObserver {
     }
   }
 
+  List<Slot> get visibleWeekSlots => slotsForWeek(slots, calendarWeek);
+
   Widget calendarPage() => Padding(
     padding: const EdgeInsets.fromLTRB(14, 12, 12, 0),
     child: Column(
@@ -564,7 +660,46 @@ class _AlbumState extends State<Album> with WidgetsBindingObserver {
             ),
           ],
         ),
-        note(weeklyScheduleSummary(slots)),
+        if (slots.any((s) => s['fromDate'] != null))
+          Row(
+            children: [
+              action(
+                Icons.chevron_left,
+                'Semana anterior',
+                () => setState(
+                  () => calendarWeek = DateTime(
+                    calendarWeek.year,
+                    calendarWeek.month,
+                    calendarWeek.day - 7,
+                  ),
+                ),
+              ),
+              Expanded(
+                child: Center(
+                  child: note(
+                    '${day(calendarWeek)} – ${day(DateTime(calendarWeek.year, calendarWeek.month, calendarWeek.day + 6))}',
+                  ),
+                ),
+              ),
+              action(
+                Icons.chevron_right,
+                'Semana siguiente',
+                () => setState(
+                  () => calendarWeek = DateTime(
+                    calendarWeek.year,
+                    calendarWeek.month,
+                    calendarWeek.day + 7,
+                  ),
+                ),
+              ),
+              TextButton(
+                onPressed: () =>
+                    setState(() => calendarWeek = mondayOf(DateTime.now())),
+                child: const Text('Hoy'),
+              ),
+            ],
+          ),
+        note(weeklyScheduleSummary(visibleWeekSlots)),
         const SizedBox(height: 9),
         if (editingSchedule)
           Container(
@@ -580,7 +715,7 @@ class _AlbumState extends State<Album> with WidgetsBindingObserver {
         const SizedBox(height: 9),
         Expanded(
           child: WeekCalendar(
-            slots: slots,
+            slots: visibleWeekSlots,
             names: names,
             styles: styles,
             editing: editingSchedule,
@@ -675,14 +810,21 @@ class _AlbumState extends State<Album> with WidgetsBindingObserver {
               slots.any(
                 (s) =>
                     !identical(s, old) &&
-                    s['day'] == weekday &&
-                    s['start'] < end &&
-                    s['end'] > start,
+                    slotsOverlap(s, {
+                      ...?old,
+                      'day': weekday,
+                      'start': start,
+                      'end': end,
+                    }),
               );
+          final outsidePeriod =
+              old != null && !slotOccursInRange({...old, 'day': weekday});
           final error = start == null || end == null
               ? 'Escribe una hora válida, por ejemplo 08:30.'
               : end <= start
               ? 'La clase debe terminar después de empezar.'
+              : outsidePeriod
+              ? 'Ese día no está dentro de las fechas de esta clase.'
               : clash
               ? 'Ya hay otra clase a esa hora.'
               : null;
@@ -797,7 +939,9 @@ class _AlbumState extends State<Album> with WidgetsBindingObserver {
               ),
               const SizedBox(height: 18),
               Text(
-                'Se repite cada semana',
+                old?['fromDate'] == null
+                    ? 'Se repite cada semana'
+                    : 'Vigencia: ${old!['fromDate']} a ${old['toDate']}',
                 style: TextStyle(
                   color: muted,
                   fontWeight: FontWeight.w600,
@@ -819,7 +963,7 @@ class _AlbumState extends State<Album> with WidgetsBindingObserver {
                         final selected = await sheet<int>(
                           (_) => ScheduleDayPicker(
                             initial: weekday,
-                            slots: slots
+                            slots: visibleWeekSlots
                                 .where((s) => !identical(s, old))
                                 .toList(),
                             names: names,
@@ -897,11 +1041,24 @@ class _AlbumState extends State<Album> with WidgetsBindingObserver {
           end == null ||
           end <= start ||
           updated.any(
-            (s) => s['day'] == weekday && s['start'] < end && s['end'] > start,
+            (s) => slotsOverlap(s, {
+              ...?old,
+              'day': weekday,
+              'start': start,
+              'end': end,
+            }),
           )) {
         return;
       }
-      updated.add({'day': weekday, 'name': name, 'start': start, 'end': end});
+      final candidate = {
+        ...?old,
+        'day': weekday,
+        'name': name,
+        'start': start,
+        'end': end,
+      };
+      if (!slotOccursInRange(candidate)) return;
+      updated.add(candidate);
     }
     updated.sort((a, b) => (a['start'] as int).compareTo(b['start'] as int));
     try {
@@ -1806,7 +1963,10 @@ class _AlbumState extends State<Album> with WidgetsBindingObserver {
   );
 
   Widget subjectHeader(String name, int count) {
-    final classes = slots.where((s) => s['name'] == name).length;
+    final classes = slotsForWeek(
+      slots,
+      DateTime.now(),
+    ).where((s) => s['name'] == name).length;
     return Container(
       padding: const EdgeInsets.all(13),
       decoration: BoxDecoration(
@@ -1973,7 +2133,9 @@ class _AlbumState extends State<Album> with WidgetsBindingObserver {
                       ],
                       if (view == null && tab == 2)
                         TextButton.icon(
-                          onPressed: initialized ? addSchedule : null,
+                          onPressed: initialized && !importingSchedule
+                              ? addSchedule
+                              : null,
                           icon: const Icon(Icons.add_rounded, size: 21),
                           label: const Text('Agregar'),
                         ),

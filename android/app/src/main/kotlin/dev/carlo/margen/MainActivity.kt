@@ -2,6 +2,9 @@ package dev.carlo.margen
 
 import android.content.*
 import android.graphics.*
+import android.graphics.pdf.PdfRenderer
+import android.os.ParcelFileDescriptor
+import java.io.File
 import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
@@ -20,6 +23,7 @@ import java.util.concurrent.Executors
 class MainActivity : FlutterActivity() {
     private val queue = Executors.newSingleThreadExecutor()
     private val thumbnails = Executors.newSingleThreadExecutor()
+    private val documents = Executors.newSingleThreadExecutor()
     private val prefs by lazy { getSharedPreferences("album",0) }
     private val labeler by lazy { ImageLabeling.getClient(ImageLabelerOptions.Builder().setConfidenceThreshold(0.05f).build()) }
     private val reader by lazy { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
@@ -36,14 +40,14 @@ class MainActivity : FlutterActivity() {
         super.configureFlutterEngine(engine)
         MethodChannel(engine.dartExecutor.binaryMessenger,"margen").setMethodCallHandler { call,r ->
             when(call.method){
-                "allow","pick","pickCover" -> {
+                "allow","pick","pickCover","pickSchedule" -> {
                     if(pending!=null) { r.error("busy","Espera",null); return@setMethodCallHandler }
                     pending=r
                     pendingTag = if (call.method == "pick") (call.arguments as? String).orEmpty() else ""
                     if(call.method=="allow") requestPermissions(if(Build.VERSION.SDK_INT>=34) arrayOf(full,some) else arrayOf(full),701)
                     else startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply{
-                        type="image/*"; addCategory(Intent.CATEGORY_OPENABLE); putExtra(Intent.EXTRA_LOCAL_ONLY,true)
-                    },if(call.method=="pickCover") 703 else 702)
+                        type=if(call.method=="pickSchedule") "application/pdf" else "image/*"; addCategory(Intent.CATEGORY_OPENABLE); putExtra(Intent.EXTRA_LOCAL_ONLY,true)
+                    },when(call.method) { "pickCover" -> 703; "pickSchedule" -> 704; else -> 702 })
                 }
                 "getTheme" -> r.success(prefs.getString("appearance", null))
                 "setTheme" -> {
@@ -96,6 +100,17 @@ class MainActivity : FlutterActivity() {
     }
     override fun onActivityResult(code:Int,result:Int,data:Intent?){
         super.onActivityResult(code,result,data)
+        if(code==704){
+            val response=pending
+            pending=null
+            val uri=data?.data
+            if(result!=RESULT_OK || uri==null){ response?.success(null); return }
+            documents.execute {
+                try { response?.success(readSchedule(uri)) }
+                catch(e:Exception){ response?.error("schedule", "No se pudo leer el PDF. Comprueba que sea un horario del Tec sin contraseña.", null) }
+            }
+            return
+        }
         if(code==703){
             val response=pending
             pending=null
@@ -128,8 +143,59 @@ class MainActivity : FlutterActivity() {
     override fun onDestroy(){
         queue.shutdown()
         thumbnails.shutdown()
+        documents.shutdown()
         super.onDestroy()
     }
+    // The selected PDF is processed locally, with bounded size/pages. The
+    // temporary copy makes document-provider streams seekable and is removed.
+    private fun readSchedule(uri:Uri): Map<String,Any> {
+        val temp=File.createTempFile("schedule-", ".pdf", cacheDir)
+        try {
+            contentResolver.openInputStream(uri)?.use { input ->
+                temp.outputStream().use { output ->
+                    val buffer=ByteArray(8192)
+                    var total=0L
+                    while(true){
+                        val n=input.read(buffer)
+                        if(n<0) break
+                        total+=n
+                        require(total<=20L*1024*1024)
+                        output.write(buffer,0,n)
+                    }
+                }
+            } ?: error("Unreadable document")
+            val text=StringBuilder()
+            var usedOcr=false
+            val descriptor=ParcelFileDescriptor.open(temp,ParcelFileDescriptor.MODE_READ_ONLY)
+            val renderer=try { PdfRenderer(descriptor) } catch(e:Exception){descriptor.close();throw e}
+            renderer.use { pdf ->
+                require(pdf.pageCount in 1..30)
+                for(i in 0 until pdf.pageCount){
+                    pdf.openPage(i).use { page ->
+                        val extracted=if(Build.VERSION.SDK_INT>=35)
+                            page.textContents.joinToString("\n") { it.text }
+                        else ""
+                        if(extracted.isNotBlank()) {
+                            text.appendLine(extracted)
+                        } else {
+                            usedOcr=true
+                            val scale=2400.0/maxOf(page.width,page.height)
+                            val bmp=Bitmap.createBitmap(maxOf(1,(page.width*scale).toInt()),maxOf(1,(page.height*scale).toInt()),Bitmap.Config.ARGB_8888)
+                            try {
+                                bmp.eraseColor(Color.WHITE)
+                                page.render(bmp,null,null,PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                                val result=Tasks.await(reader.process(InputImage.fromBitmap(bmp,0)))
+                                text.appendLine(result.text)
+                            } finally { bmp.recycle() }
+                        }
+                        require(text.length<=250000)
+                    }
+                }
+            }
+            return mapOf("text" to text.toString(), "ocr" to usedOcr)
+        } finally { temp.delete() }
+    }
+
     private fun bitmap(uri:Uri,size:Int)=ImageDecoder.decodeBitmap(ImageDecoder.createSource(contentResolver,uri)){decoder,info,_ ->
         decoder.allocator=ImageDecoder.ALLOCATOR_SOFTWARE
         val w=info.size.width; val h=info.size.height

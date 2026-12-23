@@ -11,6 +11,12 @@ void main() {
     Map<dynamic, dynamic>? rename;
     messenger.setMockMethodCallHandler(channel, (call) async {
       switch (call.method) {
+        case 'pickSchedule':
+          return {
+            'text':
+                'Mi horario\nUnidad de formación: WA1090\nServicio comunitario\nSin horario asignado',
+            'ocr': false,
+          };
         case 'settings':
           return '{"names":["Física"],"slots":[{"name":"Física","day":1,"start":480,"end":540}]}';
         case 'rename':
@@ -56,7 +62,12 @@ void main() {
     expect(find.text('Crear clase manual'), findsOneWidget);
     await tester.tap(find.text('Importar horario del Tec'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('Aún falta adaptar'), findsOneWidget);
+    expect(find.text('Revisar horario'), findsOneWidget);
+    expect(find.text('Servicio comunitario'), findsOneWidget);
+    expect(find.textContaining('Sin horario confirmado'), findsOneWidget);
+    await tester.tap(find.text('Cancelar'));
+    await tester.pumpAndSettle();
+    expect(find.text('Servicio comunitario'), findsNothing);
     messenger.setMockMethodCallHandler(channel, null);
   });
 }
