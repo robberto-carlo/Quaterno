@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:margen/theme/app_palette.dart';
-import 'package:margen/utils/touch_feedback.dart';
+import 'package:quaterno/theme/app_palette.dart';
+import 'package:quaterno/utils/touch_feedback.dart';
 
 /// Round icon button of the header.
 class ActionIconButton extends StatelessWidget {

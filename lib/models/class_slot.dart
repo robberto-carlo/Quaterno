@@ -1,5 +1,5 @@
-import 'package:margen/utils/count_label.dart';
-import 'package:margen/utils/date_time.dart';
+import 'package:quaterno/utils/count_label.dart';
+import 'package:quaterno/utils/date_time.dart';
 
 typedef Slot = Map<String, dynamic>;
 

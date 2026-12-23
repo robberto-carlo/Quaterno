@@ -1,8 +1,8 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:margen/theme/app_theme.dart';
-import 'package:margen/widgets/schedule_time_picker.dart';
+import 'package:quaterno/theme/app_theme.dart';
+import 'package:quaterno/widgets/schedule_time_picker.dart';
 
 void main() {
   testWidgets(

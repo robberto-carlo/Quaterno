@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:margen/theme/app_palette.dart';
-import 'package:margen/utils/date_time.dart';
+import 'package:quaterno/theme/app_palette.dart';
+import 'package:quaterno/utils/date_time.dart';
 
 /// The week at a glance: the days a subject meets are filled with its color.
 class WeekdayDots extends StatelessWidget {

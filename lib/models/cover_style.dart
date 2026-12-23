@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:margen/models/subject_art.dart';
+import 'package:quaterno/models/subject_art.dart';
 
 const coverColors = [
   [Color(0xffe4e8ff), Color(0xff4c59c1)],

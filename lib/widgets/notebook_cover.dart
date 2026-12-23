@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
-import 'package:margen/models/cover_style.dart';
-import 'package:margen/models/subject_art.dart';
-import 'package:margen/theme/app_palette.dart';
-import 'package:margen/widgets/subject_illustration.dart';
+import 'package:quaterno/models/cover_style.dart';
+import 'package:quaterno/models/subject_art.dart';
+import 'package:quaterno/theme/app_palette.dart';
+import 'package:quaterno/widgets/subject_illustration.dart';
 
 class NotebookCover extends StatelessWidget {
   final String name;

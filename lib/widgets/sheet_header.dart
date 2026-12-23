@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:margen/theme/app_palette.dart';
-import 'package:margen/widgets/app_texts.dart';
+import 'package:quaterno/theme/app_palette.dart';
+import 'package:quaterno/widgets/app_texts.dart';
 
 /// Title of a bottom sheet, with its close button.
 class SheetHeader extends StatelessWidget {

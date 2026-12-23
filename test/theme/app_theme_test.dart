@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:margen/app.dart';
-import 'package:margen/screens/album/album_screen.dart';
-import 'package:margen/theme/app_palette.dart';
-import 'package:margen/theme/app_theme.dart';
-import 'package:margen/widgets/bottom_dock.dart';
+import 'package:quaterno/app.dart';
+import 'package:quaterno/screens/album/album_screen.dart';
+import 'package:quaterno/theme/app_palette.dart';
+import 'package:quaterno/theme/app_theme.dart';
+import 'package:quaterno/widgets/bottom_dock.dart';
 import '../helpers/test_environment.dart';
 
 void main() {

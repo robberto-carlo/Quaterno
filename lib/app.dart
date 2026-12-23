@@ -3,9 +3,9 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
-import 'package:margen/screens/album/album_screen.dart';
-import 'package:margen/services/platform_channel.dart';
-import 'package:margen/theme/app_theme.dart';
+import 'package:quaterno/screens/album/album_screen.dart';
+import 'package:quaterno/services/platform_channel.dart';
+import 'package:quaterno/theme/app_theme.dart';
 
 /// Theme, language and the light/dark transition.
 class QuaternoApp extends StatefulWidget {

@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:margen/screens/album/album_screen.dart';
-import 'package:margen/widgets/photo_image.dart';
-import 'package:margen/widgets/swipeable_photo.dart';
+import 'package:quaterno/screens/album/album_screen.dart';
+import 'package:quaterno/widgets/photo_image.dart';
+import 'package:quaterno/widgets/swipeable_photo.dart';
 import '../../helpers/test_environment.dart';
 
 void main() {

@@ -1,7 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:margen/services/thumbnail_cache.dart';
-import 'package:margen/theme/app_palette.dart';
+import 'package:quaterno/services/thumbnail_cache.dart';
+import 'package:quaterno/theme/app_palette.dart';
 
 class PhotoImage extends StatefulWidget {
   final String uri;

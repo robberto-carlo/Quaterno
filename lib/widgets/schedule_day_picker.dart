@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:margen/models/class_slot.dart';
-import 'package:margen/models/cover_style.dart';
-import 'package:margen/theme/app_palette.dart';
-import 'package:margen/utils/date_time.dart';
-import 'package:margen/utils/touch_feedback.dart';
+import 'package:quaterno/models/class_slot.dart';
+import 'package:quaterno/models/cover_style.dart';
+import 'package:quaterno/theme/app_palette.dart';
+import 'package:quaterno/utils/date_time.dart';
+import 'package:quaterno/utils/touch_feedback.dart';
 
 class ScheduleDayPicker extends StatefulWidget {
   final List<int> initial;

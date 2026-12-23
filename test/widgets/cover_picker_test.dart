@@ -1,12 +1,12 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:margen/models/cover_style.dart';
-import 'package:margen/models/subject_art.dart';
-import 'package:margen/screens/album/album_screen.dart';
-import 'package:margen/theme/app_theme.dart';
-import 'package:margen/widgets/cover_picker.dart';
-import 'package:margen/widgets/notebook_cover.dart';
+import 'package:quaterno/models/cover_style.dart';
+import 'package:quaterno/models/subject_art.dart';
+import 'package:quaterno/screens/album/album_screen.dart';
+import 'package:quaterno/theme/app_theme.dart';
+import 'package:quaterno/widgets/cover_picker.dart';
+import 'package:quaterno/widgets/notebook_cover.dart';
 import '../helpers/test_environment.dart';
 
 void main() {

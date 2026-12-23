@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:margen/widgets/quaterno_mark.dart';
+import 'package:quaterno/widgets/quaterno_mark.dart';
 
 /// Animates only while the first real gallery snapshot is being read.
 class StartupScreen extends StatefulWidget {

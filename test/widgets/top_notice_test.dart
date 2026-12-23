@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:margen/theme/app_theme.dart';
-import 'package:margen/widgets/top_notice.dart';
+import 'package:quaterno/theme/app_theme.dart';
+import 'package:quaterno/widgets/top_notice.dart';
 import '../helpers/test_environment.dart';
 
 void main() {

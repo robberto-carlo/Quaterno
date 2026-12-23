@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
-import 'package:margen/models/subject_art.dart';
+import 'package:quaterno/models/subject_art.dart';
 
 /// The cover system uses a single set of rounded strokes and three tones.
 /// These illustrations are decorative; the editable subject name remains visible.

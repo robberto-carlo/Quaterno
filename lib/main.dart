@@ -1,7 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:margen/app.dart';
+import 'package:quaterno/app.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();

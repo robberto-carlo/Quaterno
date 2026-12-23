@@ -1,4 +1,4 @@
-package dev.carlo.margen
+package dev.carlo.quaterno
 
 import android.graphics.Bitmap
 import android.graphics.Color

@@ -1,6 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:margen/services/platform_channel.dart';
+import 'package:quaterno/services/platform_channel.dart';
 
 /// Answers the calls to Android during the current test.
 void mockPlatform(Future<Object?>? Function(MethodCall call) handler) {

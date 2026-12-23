@@ -2,8 +2,8 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:margen/models/class_slot.dart';
-import 'package:margen/screens/album/album_screen.dart';
+import 'package:quaterno/models/class_slot.dart';
+import 'package:quaterno/screens/album/album_screen.dart';
 import '../../helpers/sample_schedules.dart';
 import '../../helpers/test_environment.dart';
 

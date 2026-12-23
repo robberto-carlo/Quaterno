@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:margen/theme/app_palette.dart';
+import 'package:quaterno/theme/app_palette.dart';
 
 ThemeData buildAppTheme({bool dark = false}) {
   final p = AppPalette(dark);

@@ -1,12 +1,12 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:margen/models/class_slot.dart';
-import 'package:margen/screens/album/album_screen.dart';
-import 'package:margen/theme/app_theme.dart';
-import 'package:margen/widgets/morphing_button.dart';
-import 'package:margen/widgets/week_calendar.dart';
-import 'package:margen/widgets/weekday_dots.dart';
+import 'package:quaterno/models/class_slot.dart';
+import 'package:quaterno/screens/album/album_screen.dart';
+import 'package:quaterno/theme/app_theme.dart';
+import 'package:quaterno/widgets/morphing_button.dart';
+import 'package:quaterno/widgets/week_calendar.dart';
+import 'package:quaterno/widgets/weekday_dots.dart';
 import '../../helpers/test_environment.dart';
 
 void main() {

@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
-import 'package:margen/screens/startup/startup_screen.dart';
+import 'package:quaterno/screens/startup/startup_screen.dart';
 
 /// Same open-ring Q as the launch icon; the mint bookmark settles as the wordmark appears.
 class QuaternoMarkPainter extends CustomPainter {

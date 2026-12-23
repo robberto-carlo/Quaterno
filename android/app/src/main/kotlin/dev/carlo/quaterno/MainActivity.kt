@@ -1,4 +1,4 @@
-package dev.carlo.margen
+package dev.carlo.quaterno
 
 import android.content.*
 import android.graphics.*
@@ -52,7 +52,7 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(engine:FlutterEngine) {
         super.configureFlutterEngine(engine)
-        MethodChannel(engine.dartExecutor.binaryMessenger,"margen").setMethodCallHandler { call,r ->
+        MethodChannel(engine.dartExecutor.binaryMessenger,"quaterno").setMethodCallHandler { call,r ->
             when(call.method){
                 "allow","pick","pickCover","pickSchedule" -> {
                     if(pending!=null) { r.error("busy","Espera",null); return@setMethodCallHandler }

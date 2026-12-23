@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:margen/models/class_slot.dart';
-import 'package:margen/theme/app_theme.dart';
-import 'package:margen/utils/date_time.dart';
-import 'package:margen/widgets/week_calendar.dart';
+import 'package:quaterno/models/class_slot.dart';
+import 'package:quaterno/theme/app_theme.dart';
+import 'package:quaterno/utils/date_time.dart';
+import 'package:quaterno/widgets/week_calendar.dart';
 import '../helpers/test_environment.dart';
 
 void main() {

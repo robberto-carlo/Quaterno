@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:margen/theme/app_palette.dart';
+import 'package:quaterno/theme/app_palette.dart';
 
 enum NoticeKind { success, warning, error }
 

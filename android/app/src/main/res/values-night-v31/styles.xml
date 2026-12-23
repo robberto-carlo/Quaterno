@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="LaunchTheme" parent="@android:style/Theme.Black.NoTitleBar">
-        <item name="android:windowBackground">@color/matiz_splash</item>
-        <item name="android:windowSplashScreenBackground">@color/matiz_splash</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@drawable/matiz_splash_mark</item>
-        <item name="android:statusBarColor">@color/matiz_splash</item>
-        <item name="android:navigationBarColor">@color/matiz_splash</item>
+        <item name="android:windowBackground">@color/quaterno_splash</item>
+        <item name="android:windowSplashScreenBackground">@color/quaterno_splash</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/quaterno_splash_mark</item>
+        <item name="android:statusBarColor">@color/quaterno_splash</item>
+        <item name="android:navigationBarColor">@color/quaterno_splash</item>
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:windowLightNavigationBar">false</item>
     </style>

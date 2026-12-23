@@ -56,7 +56,7 @@ La pantalla `screens/album/` comparte un solo estado: `album_screen.dart` lo gua
 
 En `android/.../`: `MainActivity.kt` (permisos, galería y PDF), `PhotoClassifier.kt` (reconocimiento de apuntes) y `ClassSchedule.kt` (filtro por horario).
 
-Las pruebas nativas del filtro horario se pueden ejecutar con Kotlin/JVM (sin Android): compila `ClassSchedule.kt` y `test/native/ClassScheduleTest.kt` juntos y ejecuta `dev.carlo.margen.ClassScheduleTestKt`.
+Las pruebas nativas del filtro horario se pueden ejecutar con Kotlin/JVM (sin Android): compila `ClassSchedule.kt` y `test/native/ClassScheduleTest.kt` juntos y ejecuta `dev.carlo.quaterno.ClassScheduleTestKt`.
 
 El APK local usa una firma de depuración para las pruebas. Para distribuirlo como APK de producción, configura una clave de firma propia y mantenla fuera del repositorio.
 

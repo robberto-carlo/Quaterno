@@ -1,5 +1,5 @@
-import 'package:margen/models/class_slot.dart';
-import 'package:margen/utils/date_time.dart';
+import 'package:quaterno/models/class_slot.dart';
+import 'package:quaterno/utils/date_time.dart';
 
 class TecSchedule {
   final List<String> names;

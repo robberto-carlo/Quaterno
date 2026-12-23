@@ -1,8 +1,8 @@
 import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:margen/services/platform_channel.dart';
-import 'package:margen/services/thumbnail_cache.dart';
+import 'package:quaterno/services/platform_channel.dart';
+import 'package:quaterno/services/thumbnail_cache.dart';
 import '../helpers/test_environment.dart';
 
 void main() {

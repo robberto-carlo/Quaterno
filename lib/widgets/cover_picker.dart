@@ -1,9 +1,9 @@
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
-import 'package:margen/models/cover_style.dart';
-import 'package:margen/models/subject_art.dart';
-import 'package:margen/theme/app_palette.dart';
-import 'package:margen/widgets/notebook_cover.dart';
+import 'package:quaterno/models/cover_style.dart';
+import 'package:quaterno/models/subject_art.dart';
+import 'package:quaterno/theme/app_palette.dart';
+import 'package:quaterno/widgets/notebook_cover.dart';
 
 class CoverChoice {
   final CoverStyle? style;

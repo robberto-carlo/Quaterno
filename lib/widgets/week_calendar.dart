@@ -1,10 +1,10 @@
 import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
-import 'package:margen/models/class_slot.dart';
-import 'package:margen/models/cover_style.dart';
-import 'package:margen/theme/app_palette.dart';
-import 'package:margen/utils/date_time.dart';
+import 'package:quaterno/models/class_slot.dart';
+import 'package:quaterno/models/cover_style.dart';
+import 'package:quaterno/theme/app_palette.dart';
+import 'package:quaterno/utils/date_time.dart';
 
 /// A recurring weekly timetable; no calendar dates are inferred.
 class WeekCalendar extends StatefulWidget {

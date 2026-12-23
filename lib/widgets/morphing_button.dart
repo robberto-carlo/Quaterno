@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:margen/utils/touch_feedback.dart';
+import 'package:quaterno/utils/touch_feedback.dart';
 
 /// Floating button that turns from a plain "+" into a labelled action in place.
 class MorphingButton extends StatefulWidget {

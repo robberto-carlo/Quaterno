@@ -1,6 +1,6 @@
-import 'package:margen/models/class_slot.dart';
-import 'package:margen/services/tec_schedule_parser.dart';
-import 'package:margen/utils/date_time.dart';
+import 'package:quaterno/models/class_slot.dart';
+import 'package:quaterno/services/tec_schedule_parser.dart';
+import 'package:quaterno/utils/date_time.dart';
 
 String slotKey(Slot slot) => [
   slot['name'],

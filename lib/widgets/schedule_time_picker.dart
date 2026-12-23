@@ -1,8 +1,8 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:margen/theme/app_palette.dart';
-import 'package:margen/utils/date_time.dart';
+import 'package:quaterno/theme/app_palette.dart';
+import 'package:quaterno/utils/date_time.dart';
 
 class ScheduleTimePicker extends StatefulWidget {
   final String label;

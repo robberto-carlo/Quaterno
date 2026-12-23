@@ -1,4 +1,4 @@
-package dev.carlo.margen
+package dev.carlo.quaterno
 
 import java.time.LocalDateTime
 import java.time.ZoneId

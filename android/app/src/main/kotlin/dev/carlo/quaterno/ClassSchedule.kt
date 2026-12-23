@@ -1,4 +1,4 @@
-package dev.carlo.margen
+package dev.carlo.quaterno
 
 import java.time.Instant
 import java.time.LocalDate

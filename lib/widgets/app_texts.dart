@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:margen/theme/app_palette.dart';
+import 'package:quaterno/theme/app_palette.dart';
 
 /// Headings of screens, sheets and cards.
 class TitleText extends StatelessWidget {
