@@ -40,8 +40,12 @@ Se excluyó INTERNET también en debug. Para probar, instala el APK con ADB en u
 
 ### Horario y arranque (1.2.3)
 
-Toca el día o la hora para abrir un selector semanal o ruedas de horas y minutos; el teclado es opcional. Elige o crea una materia desde el formulario sin perder los demás datos. El arranque morado muestra la transformación de lupa a palabra durante 1.4 s al abrir desde cero. El escaneo continúa en paralelo; si hay movimiento reducido o error no espera la animación.
+Toca el día o la hora para abrir un selector semanal o ruedas de horas y minutos; el teclado es opcional. Elige o crea una materia desde el formulario sin perder los demás datos. El arranque muestra el degradado morado fijo y espera a que Flutter haya dibujado su primer fotograma; después transforma la lupa en la palabra Quaterno durante 2 s, con una pausa inicial de 500 ms y el mango verde menta constante. Android muestra primero su splash nativo de color sólido. El escaneo continúa en paralelo; si hay movimiento reducido o error no espera la animación.
 
 ### Portadas (1.3.0)
 
 En Nueva materia o Editar materia, toca Cambiar portada. Elige una ilustración local, un color o una foto propia; confirma la creación/edición para guardar. La foto se reduce a 512 px y no modifica el original.
+
+### Miniaturas (1.4.5)
+
+Las portadas automáticas con foto ocupan toda la miniatura, sin un marco de cuaderno dentro. Las portadas elegidas por el usuario conservan su ilustración o imagen y sus colores. Durante la carga no se superpone un icono de foto; los fallos de lectura mantienen un indicador de error y no alteran el original.

@@ -19,11 +19,16 @@ void main() {
       'SpaceGrotesk',
     ], await rootBundle.loadString('assets/fonts/OFL-SpaceGrotesk.txt'));
   });
-  runApp(const MargenApp());
+  runApp(
+    MargenApp(
+      entranceReady: WidgetsBinding.instance.waitUntilFirstFrameRasterized,
+    ),
+  );
 }
 
 class MargenApp extends StatefulWidget {
-  const MargenApp({super.key});
+  const MargenApp({super.key, this.entranceReady});
+  final Future<void>? entranceReady;
   @override
   State<MargenApp> createState() => _MargenAppState();
 }
@@ -64,13 +69,17 @@ class _MargenAppState extends State<MargenApp> {
     theme: margenTheme(),
     darkTheme: margenTheme(dark: true),
     themeMode: mode,
-    home: Album(onToggleTheme: toggleTheme),
+    home: Album(
+      onToggleTheme: toggleTheme,
+      entranceReady: widget.entranceReady,
+    ),
   );
 }
 
 class Album extends StatefulWidget {
   final ValueChanged<bool>? onToggleTheme;
-  const Album({super.key, this.onToggleTheme});
+  final Future<void>? entranceReady;
+  const Album({super.key, this.onToggleTheme, this.entranceReady});
   @override
   State<Album> createState() => _AlbumState();
 }
@@ -1850,6 +1859,7 @@ class _AlbumState extends State<Album> with WidgetsBindingObserver {
     // On a load error, show the error immediately instead.
     if (starting || (!brandFinished && warning == null)) {
       return QuaternoStartup(
+        ready: widget.entranceReady,
         onComplete: () {
           if (mounted && !brandFinished) setState(() => brandFinished = true);
         },
@@ -1897,13 +1907,22 @@ class _AlbumState extends State<Album> with WidgetsBindingObserver {
                           () => open(null),
                         )
                       else ...[
-                        Image.asset(
-                          palette.dark
-                              ? 'assets/brand/mark-night.png'
-                              : 'assets/brand/mark.png',
+                        SizedBox(
                           width: 35,
                           height: 35,
-                          excludeFromSemantics: true,
+                          child: CustomPaint(
+                            painter: QuaternoMarkPainter(
+                              primary: palette.dark
+                                  ? const Color(0xffa79af8)
+                                  : const Color(0xff4b55c8),
+                              secondary: palette.dark
+                                  ? const Color(0xff7864db)
+                                  : const Color(0xff785ad2),
+                              tail: palette.dark
+                                  ? QuaternoStartup.mint
+                                  : const Color(0xff27a079),
+                            ),
+                          ),
                         ),
                         const SizedBox(width: 0),
                         Expanded(
@@ -2224,10 +2243,12 @@ class _PhotoState extends State<Photo> {
           )
         : ColoredBox(
             color: MargenPalette.of(c).tint,
-            child: Icon(
-              s.hasError ? Icons.broken_image_outlined : Icons.image_outlined,
-              color: MargenPalette.of(c).secondary,
-            ),
+            child: s.connectionState == ConnectionState.done
+                ? Icon(
+                    Icons.broken_image_outlined,
+                    color: MargenPalette.of(c).secondary,
+                  )
+                : null,
           ),
   );
 }

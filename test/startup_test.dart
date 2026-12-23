@@ -31,7 +31,10 @@ void main() {
     final reveal = find.byKey(const ValueKey('startup-word-reveal'));
     final before = tester.getSize(mark).width;
     expect(tester.widget<Opacity>(reveal).opacity, 0);
-    await tester.pump(const Duration(milliseconds: 700));
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(tester.getSize(mark).width, before);
+    expect(tester.widget<Opacity>(reveal).opacity, 0);
+    await tester.pump(const Duration(milliseconds: 800));
     expect(tester.getSize(mark).width, lessThan(before));
     expect(tester.widget<Opacity>(reveal).opacity, greaterThan(0));
     scan.complete({'access': 0, 'errors': 0, 'remaining': 0, 'items': []});
@@ -41,6 +44,29 @@ void main() {
     expect(find.byType(QuaternoStartup), findsNothing);
     expect(find.text('Tus apuntes'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('holds the first frame until the display is ready', (
+    tester,
+  ) async {
+    final ready = Completer<void>();
+    await tester.pumpWidget(
+      MaterialApp(home: QuaternoStartup(ready: ready.future)),
+    );
+    final mark = find.byKey(const ValueKey('startup-mark'));
+    final reveal = find.byKey(const ValueKey('startup-word-reveal'));
+    final original = tester.getSize(mark).width;
+    await tester.pump(const Duration(seconds: 3));
+    expect(tester.getSize(mark).width, original);
+    expect(tester.widget<Opacity>(reveal).opacity, 0);
+    ready.complete();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(tester.getSize(mark).width, original);
+    await tester.pump(const Duration(milliseconds: 1000));
+    expect(tester.getSize(mark).width, lessThan(original));
+    expect(tester.widget<Opacity>(reveal).opacity, greaterThan(0));
+    await tester.pumpAndSettle();
   });
 
   testWidgets('failed initial read exits loading instead of getting stuck', (

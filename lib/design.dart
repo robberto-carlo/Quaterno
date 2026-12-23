@@ -414,6 +414,19 @@ class NotebookCover extends StatelessWidget {
   });
   @override
   Widget build(BuildContext context) {
+    // Automatic photo covers are simple thumbnails, not a photo inside a book.
+    if (photo != null && style == null) {
+      return AspectRatio(
+        aspectRatio: 1.16,
+        child: Padding(
+          padding: const EdgeInsets.only(bottom: 5),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(18),
+            child: photo,
+          ),
+        ),
+      );
+    }
     final colors = courseColors(name, index: colorIndex, style: style);
     final accent = colors[1];
     final vivid = Color.lerp(colors[0], accent, .42)!;
@@ -484,18 +497,7 @@ class NotebookCover extends StatelessWidget {
                     ),
                   ),
                 ),
-              if (photo != null && style == null)
-                Positioned(
-                  left: 30,
-                  right: 12,
-                  top: 14,
-                  bottom: 14,
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(13),
-                    child: photo,
-                  ),
-                ),
-              if (style?.photo == null && (photo == null || style != null))
+              if (style?.photo == null)
                 Positioned.fill(
                   left: 24,
                   right: 9,

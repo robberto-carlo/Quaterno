@@ -4,7 +4,8 @@ import 'package:flutter/services.dart';
 
 /// Animates only while the first real gallery snapshot is being read.
 class QuaternoStartup extends StatefulWidget {
-  const QuaternoStartup({super.key, this.onComplete});
+  const QuaternoStartup({super.key, this.onComplete, this.ready});
+  final Future<void>? ready;
   final VoidCallback? onComplete;
   static const background = Color(0xff5146b9);
   static const mint = Color(0xff99f0cd);
@@ -18,7 +19,7 @@ class _QuaternoStartupState extends State<QuaternoStartup>
   late final AnimationController _motion =
       AnimationController(
         vsync: this,
-        duration: const Duration(milliseconds: 1400),
+        duration: const Duration(milliseconds: 2000),
         value: 0,
       )..addStatusListener((status) {
         if (status == AnimationStatus.completed && !notified) {
@@ -29,14 +30,23 @@ class _QuaternoStartupState extends State<QuaternoStartup>
         }
       });
   bool notified = false;
+  bool startScheduled = false;
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (MediaQuery.disableAnimationsOf(context)) {
       _motion.stop();
       _motion.value = 1;
-    } else if (!_motion.isAnimating && !_motion.isCompleted) {
-      _motion.forward();
+    } else if (!startScheduled &&
+        !_motion.isAnimating &&
+        !_motion.isCompleted) {
+      startScheduled = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        if (widget.ready != null) await widget.ready;
+        if (mounted && !MediaQuery.disableAnimationsOf(context)) {
+          _motion.forward();
+        }
+      });
     }
   }
 
@@ -60,36 +70,19 @@ class _QuaternoStartupState extends State<QuaternoStartup>
       ),
       child: Scaffold(
         backgroundColor: QuaternoStartup.background,
-        body: AnimatedBuilder(
-          animation: _motion,
-          builder: (context, child) {
-            final progress = reduced
-                ? 1.0
-                : Curves.easeOut.transform(_motion.value);
-            return DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: RadialGradient(
-                  center: const Alignment(-.42, -.38),
-                  radius: 1.16,
-                  colors: [
-                    Color.lerp(
-                      QuaternoStartup.background,
-                      const Color(0xff7561d2),
-                      progress,
-                    )!,
-                    QuaternoStartup.background,
-                    Color.lerp(
-                      QuaternoStartup.background,
-                      const Color(0xff30287d),
-                      progress,
-                    )!,
-                  ],
-                  stops: const [0, .48, 1],
-                ),
-              ),
-              child: child,
-            );
-          },
+        body: DecoratedBox(
+          decoration: const BoxDecoration(
+            gradient: RadialGradient(
+              center: Alignment(-.42, -.38),
+              radius: 1.16,
+              colors: [
+                Color(0xff7561d2),
+                QuaternoStartup.background,
+                Color(0xff30287d),
+              ],
+              stops: [0, .48, 1],
+            ),
+          ),
           child: SizedBox.expand(
             child: SafeArea(
               child: Center(
@@ -108,7 +101,10 @@ class _QuaternoStartupState extends State<QuaternoStartup>
                             final t = reduced
                                 ? 1.0
                                 : Curves.easeInOutCubic.transform(
-                                    _motion.value,
+                                    ((_motion.value - .25) / .75).clamp(
+                                      0.0,
+                                      1.0,
+                                    ),
                                   );
                             final reveal = ((t - .12) / .88).clamp(0.0, 1.0);
                             final size = 132 - 67 * t;
@@ -124,7 +120,9 @@ class _QuaternoStartupState extends State<QuaternoStartup>
                                       width: size,
                                       height: size,
                                       child: CustomPaint(
-                                        painter: _SplashMark(pulse: 1 - t),
+                                        painter: QuaternoMarkPainter(
+                                          pulse: 1 - t,
+                                        ),
                                       ),
                                     ),
                                     ClipRect(
@@ -180,9 +178,15 @@ class _QuaternoStartupState extends State<QuaternoStartup>
 }
 
 /// Same open-ring Q as the launch icon; the mint bookmark settles as the wordmark appears.
-class _SplashMark extends CustomPainter {
+class QuaternoMarkPainter extends CustomPainter {
   final double pulse;
-  const _SplashMark({required this.pulse});
+  final Color primary, secondary, tail;
+  const QuaternoMarkPainter({
+    this.pulse = 0,
+    this.primary = Colors.white,
+    this.secondary = const Color(0xffdadfff),
+    this.tail = QuaternoStartup.mint,
+  });
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -197,7 +201,7 @@ class _SplashMark extends CustomPainter {
       ..style = PaintingStyle.stroke
       ..strokeWidth = 10.5
       ..strokeCap = StrokeCap.round
-      ..color = Colors.white;
+      ..color = primary;
     const radians = math.pi / 180;
     canvas.drawArc(arc, 60 * radians, 210 * radians, false, stroke);
     canvas.drawArc(
@@ -205,15 +209,19 @@ class _SplashMark extends CustomPainter {
       270 * radians,
       118 * radians,
       false,
-      stroke..color = const Color(0xffdadfff),
+      stroke..color = secondary,
     );
     canvas.drawLine(
       const Offset(58, 56),
       Offset(80 + 2 * pulse, 78 + 2 * pulse),
-      stroke..color = QuaternoStartup.mint,
+      stroke..color = tail,
     );
   }
 
   @override
-  bool shouldRepaint(_SplashMark oldDelegate) => oldDelegate.pulse != pulse;
+  bool shouldRepaint(QuaternoMarkPainter oldDelegate) =>
+      oldDelegate.pulse != pulse ||
+      oldDelegate.primary != primary ||
+      oldDelegate.secondary != secondary ||
+      oldDelegate.tail != tail;
 }

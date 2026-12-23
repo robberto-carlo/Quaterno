@@ -7,6 +7,28 @@ import 'package:margen/subject_art.dart';
 import 'package:margen/cover_picker.dart';
 
 void main() {
+  testWidgets('automatic photo fills its cover without a notebook inset', (
+    tester,
+  ) async {
+    const key = ValueKey('cover-photo');
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Center(
+          child: SizedBox(
+            width: 160,
+            child: NotebookCover(
+              '',
+              photo: ColoredBox(key: key, color: Colors.blue),
+            ),
+          ),
+        ),
+      ),
+    );
+    final size = tester.getSize(find.byKey(key));
+    expect(size.width, 160);
+    expect(size.height, closeTo(160 / 1.16 - 5, .01));
+  });
+
   test('cover style validates and round trips without affecting defaults', () {
     expect(artNames.length, 15);
     expect(artNames[SubjectArt.sports], 'Deportes');
