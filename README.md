@@ -40,7 +40,7 @@ Se excluyó INTERNET también en debug. Para probar, instala el APK con ADB en u
 
 ### Horario y arranque (1.2.3)
 
-Toca el día o la hora para abrir un selector semanal o ruedas de horas y minutos; el teclado es opcional. Elige o crea una materia desde el formulario sin perder los demás datos. El arranque muestra el degradado morado fijo y espera a que Flutter haya dibujado su primer fotograma; después transforma la lupa en la palabra Quaterno durante 2 s, con una pausa inicial de 500 ms y el mango verde menta constante. Android muestra primero su splash nativo de color sólido. El escaneo continúa en paralelo; si hay movimiento reducido o error no espera la animación.
+Toca el día o la hora para abrir un selector semanal o ruedas de horas y minutos; el teclado es opcional. Elige o crea una materia desde el formulario sin perder los demás datos. El arranque de Android y Flutter usa el mismo fondo morado sólido, sin sombras. Flutter espera su primer fotograma y transforma la lupa centrada en la palabra Quaterno durante 2 s, con una pausa inicial de 500 ms y el mango verde menta constante. El escaneo continúa en paralelo; si hay movimiento reducido o error no espera la animación.
 
 ### Portadas (1.3.0)
 

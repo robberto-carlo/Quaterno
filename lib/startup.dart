@@ -70,104 +70,86 @@ class _QuaternoStartupState extends State<QuaternoStartup>
       ),
       child: Scaffold(
         backgroundColor: QuaternoStartup.background,
-        body: DecoratedBox(
-          decoration: const BoxDecoration(
-            gradient: RadialGradient(
-              center: Alignment(-.42, -.38),
-              radius: 1.16,
-              colors: [
-                Color(0xff7561d2),
-                QuaternoStartup.background,
-                Color(0xff30287d),
-              ],
-              stops: [0, .48, 1],
-            ),
-          ),
-          child: SizedBox.expand(
-            child: SafeArea(
-              child: Center(
-                child: Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 24),
+            child: Semantics(
+              label: 'Quaterno',
+              excludeSemantics: true,
+              child: AnimatedBuilder(
+                key: const ValueKey('startup-logo'),
+                animation: _motion,
+                builder: (context, _) {
+                  final t = reduced
+                      ? 1.0
+                      : Curves.easeInOutCubic.transform(
+                          ((_motion.value - .25) / .75).clamp(0.0, 1.0),
+                        );
+                  final reveal = ((t - .12) / .88).clamp(0.0, 1.0);
+                  // The native 288dp vector scales its artwork to 68%.
+                  const initialSize = 288 * .68;
+                  final size = initialSize - (initialSize - 65) * t;
+                  return Stack(
+                    alignment: Alignment.center,
                     children: [
-                      Semantics(
-                        label: 'Quaterno',
-                        excludeSemantics: true,
-                        child: AnimatedBuilder(
-                          key: const ValueKey('startup-logo'),
-                          animation: _motion,
-                          builder: (context, _) {
-                            final t = reduced
-                                ? 1.0
-                                : Curves.easeInOutCubic.transform(
-                                    ((_motion.value - .25) / .75).clamp(
-                                      0.0,
-                                      1.0,
-                                    ),
-                                  );
-                            final reveal = ((t - .12) / .88).clamp(0.0, 1.0);
-                            final size = 132 - 67 * t;
-                            return FittedBox(
-                              fit: BoxFit.scaleDown,
-                              child: SizedBox(
-                                height: 132,
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    SizedBox(
-                                      key: const ValueKey('startup-mark'),
-                                      width: size,
-                                      height: size,
-                                      child: CustomPaint(
-                                        painter: QuaternoMarkPainter(
-                                          pulse: 1 - t,
-                                        ),
-                                      ),
-                                    ),
-                                    ClipRect(
-                                      child: Align(
-                                        alignment: Alignment.centerLeft,
-                                        widthFactor: reveal,
-                                        child: Opacity(
-                                          key: const ValueKey(
-                                            'startup-word-reveal',
-                                          ),
-                                          opacity: reveal,
-                                          child: const Text(
-                                            'uaterno',
-                                            style: TextStyle(
-                                              color: Colors.white,
-                                              fontFamily: 'SpaceGrotesk',
-                                              fontSize: 43,
-                                              fontWeight: FontWeight.w600,
-                                              letterSpacing: -1.6,
-                                              height: 1,
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  ],
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: SizedBox(
+                          height: initialSize,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              SizedBox(
+                                key: const ValueKey('startup-mark'),
+                                width: size,
+                                height: size,
+                                child: const CustomPaint(
+                                  painter: QuaternoMarkPainter(),
                                 ),
                               ),
-                            );
-                          },
+                              ClipRect(
+                                child: Align(
+                                  alignment: Alignment.centerLeft,
+                                  widthFactor: reveal,
+                                  child: Opacity(
+                                    key: const ValueKey('startup-word-reveal'),
+                                    opacity: reveal,
+                                    child: const Text(
+                                      'uaterno',
+                                      style: TextStyle(
+                                        color: Colors.white,
+                                        fontFamily: 'SpaceGrotesk',
+                                        fontSize: 43,
+                                        fontWeight: FontWeight.w600,
+                                        letterSpacing: -1.6,
+                                        height: 1,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
-                      const SizedBox(height: 17),
-                      const Text(
-                        'Cargando tus apuntes.',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          color: Color(0xffe9e3ff),
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
+                      Transform.translate(
+                        offset: const Offset(0, 58),
+                        child: Opacity(
+                          opacity: reveal,
+                          child: const Text(
+                            'Cargando tus apuntes.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              color: Color(0xffe9e3ff),
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
                         ),
                       ),
                     ],
-                  ),
-                ),
+                  );
+                },
               ),
             ),
           ),

@@ -30,6 +30,24 @@ void main() {
     final mark = find.byKey(const ValueKey('startup-mark'));
     final reveal = find.byKey(const ValueKey('startup-word-reveal'));
     final before = tester.getSize(mark).width;
+    expect(before, closeTo(288 * .68, .01));
+    expect(tester.getCenter(mark), const Offset(180, 390));
+    final scaffold = tester.widget<Scaffold>(find.byType(Scaffold));
+    expect(scaffold.backgroundColor, QuaternoStartup.background);
+    final boxes = tester.widgetList<DecoratedBox>(
+      find.descendant(
+        of: find.byType(QuaternoStartup),
+        matching: find.byType(DecoratedBox),
+      ),
+    );
+    expect(
+      boxes.where(
+        (box) =>
+            box.decoration is BoxDecoration &&
+            (box.decoration as BoxDecoration).gradient != null,
+      ),
+      isEmpty,
+    );
     expect(tester.widget<Opacity>(reveal).opacity, 0);
     await tester.pump(const Duration(milliseconds: 250));
     expect(tester.getSize(mark).width, before);
