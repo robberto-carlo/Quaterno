@@ -1,0 +1,82 @@
+import 'dart:async';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:margen/main.dart';
+import 'package:margen/startup.dart';
+
+void main() {
+  testWidgets('startup progress disappears with the first real scan response', (
+    tester,
+  ) async {
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final scan = Completer<Map>();
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'settings') return '{"names":[],"slots":[]}';
+      if (call.method == 'scan') return scan.future;
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    await tester.binding.setSurfaceSize(const Size(360, 780));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(const MaterialApp(home: Album()));
+    await tester.pump();
+    expect(find.byType(QuaternoStartup), findsOneWidget);
+    expect(find.byKey(const ValueKey('startup-logo')), findsOneWidget);
+    expect(find.textContaining('Cargando tus apuntes'), findsOneWidget);
+    expect(find.text('uaterno'), findsOneWidget);
+    expect(find.text('quaterno'), findsNothing);
+    expect(find.byType(LinearProgressIndicator), findsNothing);
+    final mark = find.byKey(const ValueKey('startup-mark'));
+    final reveal = find.byKey(const ValueKey('startup-word-reveal'));
+    final before = tester.getSize(mark).width;
+    expect(tester.widget<Opacity>(reveal).opacity, 0);
+    await tester.pump(const Duration(milliseconds: 700));
+    expect(tester.getSize(mark).width, lessThan(before));
+    expect(tester.widget<Opacity>(reveal).opacity, greaterThan(0));
+    scan.complete({'access': 0, 'errors': 0, 'remaining': 0, 'items': []});
+    await tester.pump();
+    expect(find.byType(QuaternoStartup), findsOneWidget);
+    await tester.pumpAndSettle();
+    expect(find.byType(QuaternoStartup), findsNothing);
+    expect(find.text('Tus apuntes'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('failed initial read exits loading instead of getting stuck', (
+    tester,
+  ) async {
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'settings') throw StateError('test failure');
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    await tester.pumpWidget(const MaterialApp(home: Album()));
+    await tester.pumpAndSettle();
+    expect(find.byType(QuaternoStartup), findsNothing);
+    expect(
+      find.text('No se pudo abrir la galería. Inténtalo de nuevo.'),
+      findsOneWidget,
+    );
+  });
+  testWidgets('reduced motion keeps the logo static', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(disableAnimations: true),
+          child: child!,
+        ),
+        home: const QuaternoStartup(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final mark = find.byKey(const ValueKey('startup-mark'));
+    final reveal = find.byKey(const ValueKey('startup-word-reveal'));
+    expect(tester.getSize(mark).width, 65);
+    expect(tester.widget<Opacity>(reveal).opacity, 1);
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(tester.getSize(mark).width, 65);
+  });
+}

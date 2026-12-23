@@ -1,0 +1,2233 @@
+import 'dart:convert';
+import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'agenda.dart';
+import 'design.dart';
+import 'week_calendar.dart';
+import 'startup.dart';
+import 'schedule_pickers.dart';
+import 'cover_picker.dart';
+
+const channel = MethodChannel('margen');
+void main() {
+  WidgetsFlutterBinding.ensureInitialized();
+  LicenseRegistry.addLicense(() async* {
+    final text = await rootBundle.loadString('assets/fonts/OFL-Manrope.txt');
+    yield LicenseEntryWithLineBreaks(['Manrope'], text);
+    yield LicenseEntryWithLineBreaks([
+      'SpaceGrotesk',
+    ], await rootBundle.loadString('assets/fonts/OFL-SpaceGrotesk.txt'));
+  });
+  runApp(const MargenApp());
+}
+
+class MargenApp extends StatefulWidget {
+  const MargenApp({super.key});
+  @override
+  State<MargenApp> createState() => _MargenAppState();
+}
+
+class _MargenAppState extends State<MargenApp> {
+  ThemeMode mode = ThemeMode.system;
+  bool userChanged = false;
+
+  @override
+  void initState() {
+    super.initState();
+    restoreTheme();
+  }
+
+  Future<void> restoreTheme() async {
+    try {
+      final saved = await channel.invokeMethod<String>('getTheme');
+      if (mounted && !userChanged && (saved == 'paper' || saved == 'ink')) {
+        setState(
+          () => mode = saved == 'ink' ? ThemeMode.dark : ThemeMode.light,
+        );
+      }
+    } catch (_) {}
+  }
+
+  void toggleTheme(bool dark) {
+    userChanged = true;
+    setState(() => mode = dark ? ThemeMode.light : ThemeMode.dark);
+    channel
+        .invokeMethod<void>('setTheme', dark ? 'paper' : 'ink')
+        .catchError((_) {});
+  }
+
+  @override
+  Widget build(BuildContext context) => MaterialApp(
+    title: 'Quaterno',
+    debugShowCheckedModeBanner: false,
+    theme: margenTheme(),
+    darkTheme: margenTheme(dark: true),
+    themeMode: mode,
+    home: Album(onToggleTheme: toggleTheme),
+  );
+}
+
+class Album extends StatefulWidget {
+  final ValueChanged<bool>? onToggleTheme;
+  const Album({super.key, this.onToggleTheme});
+  @override
+  State<Album> createState() => _AlbumState();
+}
+
+class _AlbumState extends State<Album> with WidgetsBindingObserver {
+  MargenPalette get palette => MargenPalette.of(context);
+  Color get ink => palette.text;
+  Color get muted => palette.secondary;
+  Color get blue => palette.accent;
+  Color get paper => palette.background;
+  Color get line => palette.border;
+  List<String> names = [];
+  List<Slot> slots = [];
+  Map<String, CoverStyle> styles = {};
+  List<Map> items = [];
+  int tab = 0, access = 0, remaining = 0;
+  bool editingSchedule = false, movingClass = false;
+  bool initialized = false;
+  bool starting = true;
+  bool brandFinished = false;
+  bool busy = false, active = true, again = false;
+  String? view, warning;
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    sync();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState s) {
+    if (s == AppLifecycleState.resumed) {
+      active = true;
+      if (busy) {
+        again = true;
+      } else {
+        sync();
+      }
+    }
+    if (s == AppLifecycleState.paused) {
+      active = false;
+      setState(() => items = []);
+    }
+  }
+
+  Future<void> sync([String? action, String? target]) async {
+    if (busy) {
+      again = true;
+      return;
+    }
+    setState(() {
+      busy = true;
+      warning = null;
+    });
+    try {
+      if (!initialized) {
+        final settings = jsonDecode(await channel.invokeMethod('settings'));
+        if (!mounted) return;
+        names = List<String>.from(settings['names'] ?? []);
+        slots = List<Slot>.from(settings['slots'] ?? []);
+        final rawStyles = settings['covers'];
+        if (rawStyles is Map) {
+          styles = {
+            for (final n in names)
+              if (rawStyles[n] is Map) n: CoverStyle.fromJson(rawStyles[n]),
+          };
+        }
+        setState(() => initialized = true);
+      }
+      if (action != null) await channel.invokeMethod(action, target);
+      do {
+        again = false;
+        final data = await channel.invokeMethod('scan');
+        if (!mounted || !active) break;
+
+        access = data['access'];
+        remaining = data['remaining'];
+        items = List<Map>.from(data['items'])
+          ..sort((a, b) => b['time'].compareTo(a['time']));
+        if (data['errors'] > 0) warning = 'Algunas fotos no se pudieron abrir.';
+        setState(() => starting = false);
+        if (remaining > 0) {
+          await Future<void>.delayed(const Duration(milliseconds: 400));
+        }
+      } while (mounted &&
+          active &&
+          (remaining > 0 || again) &&
+          warning == null);
+    } catch (_) {
+      warning = 'No se pudo abrir la galería. Inténtalo de nuevo.';
+    }
+    if (mounted) {
+      setState(() {
+        busy = false;
+        starting = false;
+        if (warning != null) brandFinished = true;
+      });
+    }
+  }
+
+  DateTime date(Map p) => DateTime.fromMillisecondsSinceEpoch(p['time']);
+  String subject(Map p) => p['fixed']
+      ? p['tag']
+      : p['time'] == 0
+      ? ''
+      : course(date(p), slots);
+  String label(String name) => name.isEmpty ? 'Sin materia' : name;
+  Widget title(String value, [double size = 34]) => Text(
+    value,
+    style: TextStyle(
+      color: ink,
+      fontFamily: 'SpaceGrotesk',
+      fontWeight: FontWeight.w600,
+      fontSize: size,
+      height: 1.13,
+      letterSpacing: -size * .018,
+    ),
+  );
+  Widget note(String text) =>
+      Text(text, style: TextStyle(fontSize: 14, height: 1.45, color: muted));
+  Widget tap(
+    String text,
+    VoidCallback? onTap, {
+    IconData? icon,
+    bool primary = false,
+  }) => PressButton(text, onTap, icon: icon, primary: primary);
+
+  Widget action(IconData icon, String name, VoidCallback? onTap) => IconButton(
+    tooltip: name,
+    onPressed: onTap == null
+        ? null
+        : () {
+            touchFeedback();
+            onTap();
+          },
+    icon: Icon(icon, color: onTap == null ? muted : ink, size: 23),
+    style: IconButton.styleFrom(
+      minimumSize: const Size(48, 48),
+      padding: const EdgeInsets.all(10),
+      shape: const CircleBorder(),
+    ),
+  );
+  Future<T?> sheet<T>(Widget Function(StateSetter) render) =>
+      showModalBottomSheet<T>(
+        context: context,
+        isScrollControlled: true,
+        useSafeArea: true,
+        backgroundColor: palette.surface,
+        showDragHandle: true,
+        builder: (ctx) => StatefulBuilder(
+          builder: (_, update) => SingleChildScrollView(
+            padding: EdgeInsets.fromLTRB(
+              24,
+              4,
+              24,
+              32 + MediaQuery.viewInsetsOf(ctx).bottom,
+            ),
+            child: render(update),
+          ),
+        ),
+      );
+  String settingsJson(
+    List<String> updatedNames,
+    List<Slot> updatedSlots, [
+    Map<String, CoverStyle>? updatedStyles,
+  ]) => jsonEncode({
+    'names': updatedNames,
+    'slots': updatedSlots,
+    'covers': (updatedStyles ?? styles).map(
+      (key, value) => MapEntry(key, value.toJson()),
+    ),
+  });
+  List<Color> subjectColors(String name) =>
+      courseColors(name, index: names.indexOf(name), style: styles[name]);
+
+  Future<String?> createName([String? old]) async {
+    String draft = old ?? '';
+    CoverStyle? cover = styles[old];
+    bool coverChanged = false;
+    final name = await sheet<String>((update) {
+      final valid =
+          draft.isNotEmpty &&
+          draft != '!' &&
+          !names.any((n) => n != old && n.toLowerCase() == draft.toLowerCase());
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: title(
+                  old == null ? 'Nueva materia' : 'Editar materia',
+                  27,
+                ),
+              ),
+              IconButton(
+                tooltip: 'Cerrar',
+                onPressed: () => Navigator.pop(context),
+                icon: Icon(Icons.close_rounded, color: muted),
+              ),
+            ],
+          ),
+          Center(
+            child: SizedBox(
+              width: 140,
+              child: NotebookCover(
+                draft.isEmpty ? 'Quaterno' : draft,
+                colorIndex: old == null ? names.length : names.indexOf(old),
+                style: cover,
+              ),
+            ),
+          ),
+          Center(
+            child: TextButton.icon(
+              key: const ValueKey('choose-cover'),
+              onPressed: () async {
+                final selected = await sheet<CoverChoice>(
+                  (_) => CoverPicker(
+                    name: draft.isEmpty ? 'Quaterno' : draft,
+                    index: old == null ? names.length : names.indexOf(old),
+                    initial: cover,
+                    pickPhoto: () =>
+                        channel.invokeMethod<Uint8List>('pickCover'),
+                  ),
+                );
+                if (selected != null && mounted) {
+                  update(() {
+                    cover = selected.style;
+                    coverChanged = true;
+                  });
+                }
+              },
+              icon: Icon(Icons.collections_outlined, size: 18, color: blue),
+              label: Text(
+                'Cambiar portada',
+                style: TextStyle(color: blue, fontWeight: FontWeight.w700),
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          TextFormField(
+            key: const ValueKey('subject-name'),
+            initialValue: draft,
+            maxLength: 32,
+            textCapitalization: TextCapitalization.sentences,
+            onChanged: (v) => update(() => draft = v.trim()),
+            decoration: const InputDecoration(
+              labelText: 'Nombre de la materia',
+              hintText: 'Ej. Álgebra lineal',
+            ),
+          ),
+          tap(
+            old == null ? 'Crear materia' : 'Guardar cambios',
+            valid && (draft != old || coverChanged)
+                ? () => Navigator.pop(context, draft)
+                : null,
+            primary: true,
+          ),
+        ],
+      );
+    });
+    if (name == null || !mounted) return null;
+    final updatedStyles = {...styles};
+    if (old != null) updatedStyles.remove(old);
+    if (cover != null) updatedStyles[name] = cover!;
+    if (old == null) {
+      final updatedNames = [...names, name];
+      try {
+        await channel.invokeMethod(
+          'save',
+          settingsJson(updatedNames, slots, updatedStyles),
+        );
+        if (!mounted) return null;
+        setState(() {
+          names = updatedNames;
+          styles = updatedStyles;
+        });
+      } catch (_) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('No se pudo crear la materia. Inténtalo de nuevo.'),
+            ),
+          );
+        }
+        return null;
+      }
+    } else {
+      final updatedNames = names.map((n) => n == old ? name : n).toList();
+      final updatedSlots = slots
+          .map(
+            (s) => s['name'] == old ? <String, dynamic>{...s, 'name': name} : s,
+          )
+          .toList();
+      try {
+        if (name == old) {
+          await channel.invokeMethod(
+            'save',
+            settingsJson(updatedNames, updatedSlots, updatedStyles),
+          );
+        } else {
+          await channel.invokeMethod('rename', {
+            'old': old,
+            'name': name,
+            'settings': settingsJson(updatedNames, updatedSlots, updatedStyles),
+          });
+        }
+        if (!mounted) return null;
+        setState(() {
+          names = updatedNames;
+          slots = updatedSlots;
+          styles = updatedStyles;
+          if (view == old) view = name;
+          items = items
+              .map(
+                (p) => p['fixed'] == true && p['tag'] == old
+                    ? {...p, 'tag': name}
+                    : p,
+              )
+              .toList();
+        });
+        await sync();
+      } catch (_) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                'No se pudo editar la materia. Inténtalo de nuevo.',
+              ),
+            ),
+          );
+        }
+        return null;
+      }
+    }
+    return name;
+  }
+
+  Future<void> addSchedule() async {
+    final choice = await sheet<String>(
+      (_) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(child: title('Agregar al horario', 26)),
+              IconButton(
+                tooltip: 'Cerrar',
+                onPressed: () => Navigator.pop(context),
+                icon: Icon(Icons.close_rounded, color: muted),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          scheduleOption(
+            Icons.edit_calendar_outlined,
+            'Crear clase manual',
+            'Elige materia, día y hora',
+            () => Navigator.pop(context, 'manual'),
+          ),
+          const SizedBox(height: 10),
+          scheduleOption(
+            Icons.file_upload_outlined,
+            'Importar horario del Tec',
+            'Desde un archivo · Próximamente',
+            () => Navigator.pop(context, 'import'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted) return;
+    if (choice == 'manual') await schedule();
+    if (choice == 'import') {
+      await sheet<void>(
+        (_) => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            title('Importar horario del Tec', 25),
+            const SizedBox(height: 12),
+            note(
+              'Aún falta adaptar el formato de archivo que descargas del Tec. Por ahora puedes crear clases manualmente.',
+            ),
+            const SizedBox(height: 18),
+            tap('Entendido', () => Navigator.pop(context), primary: true),
+          ],
+        ),
+      );
+    }
+  }
+
+  Widget scheduleOption(
+    IconData icon,
+    String name,
+    String subtitle,
+    VoidCallback onTap,
+  ) => Material(
+    color: palette.background,
+    borderRadius: BorderRadius.circular(16),
+    child: ListTile(
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: line),
+      ),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+      leading: Container(
+        padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(
+          color: palette.tint,
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Icon(icon, color: blue),
+      ),
+      title: Text(
+        name,
+        style: TextStyle(color: ink, fontWeight: FontWeight.w700),
+      ),
+      subtitle: note(subtitle),
+      trailing: Icon(Icons.chevron_right_rounded, color: muted),
+      onTap: onTap,
+    ),
+  );
+
+  Future<void> moveClass(Slot old, int day, int start) async {
+    if (!editingSchedule || movingClass || !slots.contains(old)) return;
+    if (old['day'] == day && old['start'] == start) return;
+    final moved = movedSlot(old, day, start, slots);
+    if (moved == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'No se puede mover: hora fuera del día o clase superpuesta.',
+          ),
+        ),
+      );
+      return;
+    }
+    movingClass = true;
+    final updated = slots.map((s) => identical(s, old) ? moved : s).toList()
+      ..sort((a, b) => (a['start'] as int).compareTo(b['start'] as int));
+    try {
+      await channel.invokeMethod('save', settingsJson(names, updated));
+      if (!mounted) return;
+      setState(() => slots = updated);
+      touchFeedback(confirm: true);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'No se pudo guardar el cambio. La clase sigue en su posición anterior.',
+            ),
+          ),
+        );
+      }
+    } finally {
+      movingClass = false;
+    }
+  }
+
+  Widget calendarPage() => Padding(
+    padding: const EdgeInsets.fromLTRB(14, 12, 12, 0),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Expanded(child: title('Tu horario', 30)),
+            TextButton(
+              onPressed: initialized
+                  ? () => setState(() => editingSchedule = !editingSchedule)
+                  : null,
+              child: Text(
+                editingSchedule ? 'Listo' : 'Editar',
+                style: TextStyle(color: blue, fontWeight: FontWeight.w700),
+              ),
+            ),
+          ],
+        ),
+        note(weeklyScheduleSummary(slots)),
+        const SizedBox(height: 9),
+        if (editingSchedule)
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            decoration: BoxDecoration(
+              color: palette.tint,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: note('Arrastra para mover. Toca para editar.'),
+          )
+        else
+          note('Desliza la semana. Toca para agregar.'),
+        const SizedBox(height: 9),
+        Expanded(
+          child: WeekCalendar(
+            slots: slots,
+            names: names,
+            styles: styles,
+            editing: editingSchedule,
+            onOpen: (slot) => schedule(slot),
+            onAdd: (day, minute) {
+              if (initialized && !movingClass) schedule(null, day, minute);
+            },
+            onMove: moveClass,
+          ),
+        ),
+      ],
+    ),
+  );
+
+  Future<String?> chooseClassSubject(String? current) async {
+    final value = await sheet<String>(
+      (_) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(child: title('Elegir materia', 26)),
+              IconButton(
+                tooltip: 'Cerrar',
+                onPressed: () => Navigator.pop(context),
+                icon: Icon(Icons.close_rounded, color: muted),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          for (final n in names) ...[
+            Material(
+              color: n == current ? palette.tint : palette.background,
+              borderRadius: BorderRadius.circular(13),
+              child: ListTile(
+                contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+                leading: Container(
+                  width: 32,
+                  height: 32,
+                  decoration: BoxDecoration(
+                    color: subjectColors(n)[0],
+                    borderRadius: BorderRadius.circular(9),
+                  ),
+                  child: Icon(
+                    Icons.auto_stories_outlined,
+                    color: subjectColors(n)[1],
+                    size: 18,
+                  ),
+                ),
+                title: Text(
+                  n,
+                  style: TextStyle(color: ink, fontWeight: FontWeight.w700),
+                ),
+                trailing: n == current
+                    ? Icon(Icons.check_rounded, color: blue)
+                    : Icon(Icons.chevron_right_rounded, color: muted),
+                onTap: () => Navigator.pop(context, n),
+              ),
+            ),
+            const SizedBox(height: 6),
+          ],
+          const SizedBox(height: 6),
+          tap(
+            'Nueva materia',
+            () => Navigator.pop(context, '!'),
+            icon: Icons.add_rounded,
+            primary: true,
+          ),
+        ],
+      ),
+    );
+    if (!mounted || value == null) return null;
+    return value == '!' ? await createName() : value;
+  }
+
+  Future<void> schedule([Slot? old, int? day, int? minute]) async {
+    if (movingClass || !mounted) return;
+    String? name = old?['name'] ?? (names.isEmpty ? null : names.first);
+    int weekday = old?['day'] ?? day ?? DateTime.now().weekday;
+    String from = hour(old?['start'] ?? minute ?? 480);
+    String to = hour(
+      old?['end'] ?? ((minute ?? 480) + 60).clamp(0, 1440).toInt(),
+    );
+    final result = await sheet<int>(
+      (update) => Builder(
+        builder: (formContext) {
+          final start = parseClassTime(from);
+          final end = parseClassTime(to, allowEndOfDay: true);
+          final clash =
+              start != null &&
+              end != null &&
+              slots.any(
+                (s) =>
+                    !identical(s, old) &&
+                    s['day'] == weekday &&
+                    s['start'] < end &&
+                    s['end'] > start,
+              );
+          final error = start == null || end == null
+              ? 'Escribe una hora válida, por ejemplo 08:30.'
+              : end <= start
+              ? 'La clase debe terminar después de empezar.'
+              : clash
+              ? 'Ya hay otra clase a esa hora.'
+              : null;
+          final valid = name != null && error == null;
+          Widget scheduleRow(
+            IconData icon,
+            String label,
+            String value,
+            VoidCallback action, {
+            Key? key,
+          }) => ListTile(
+            key: key,
+            contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+            leading: Icon(icon, color: blue, size: 21),
+            title: Text(label, style: TextStyle(color: muted, fontSize: 13)),
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  value,
+                  style: TextStyle(
+                    color: ink,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 16,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Icon(Icons.chevron_right_rounded, color: muted, size: 19),
+              ],
+            ),
+            onTap: action,
+          );
+          Future<void> pickTime(bool isStart) async {
+            final selected = await sheet<int>(
+              (_) => ScheduleTimePicker(
+                label: isStart ? 'Hora de inicio' : 'Hora de fin',
+                initial: (isStart ? start : end) ?? (isStart ? 480 : 540),
+                allowEndOfDay: !isStart,
+              ),
+            );
+            if (selected != null && formContext.mounted) {
+              update(() {
+                if (isStart) {
+                  from = hour(selected);
+                } else {
+                  to = hour(selected);
+                }
+              });
+            }
+          }
+
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: title(
+                      old == null ? 'Nueva clase' : 'Editar clase',
+                      27,
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Cerrar',
+                    onPressed: () => Navigator.pop(context),
+                    icon: Icon(Icons.close_rounded, color: muted),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Text(
+                'Materia',
+                style: TextStyle(color: ink, fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 6),
+              Material(
+                color: palette.background,
+                borderRadius: BorderRadius.circular(14),
+                child: ListTile(
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                    side: BorderSide(color: line),
+                  ),
+                  dense: true,
+                  leading: Container(
+                    padding: const EdgeInsets.all(9),
+                    decoration: BoxDecoration(
+                      color: name == null
+                          ? palette.tint
+                          : subjectColors(name!)[0],
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Icon(
+                      Icons.auto_stories_outlined,
+                      size: 20,
+                      color: name == null ? blue : subjectColors(name!)[1],
+                    ),
+                  ),
+                  title: Text(
+                    name ?? 'Elegir o crear materia',
+                    style: TextStyle(color: ink, fontWeight: FontWeight.w700),
+                  ),
+                  trailing: Icon(Icons.expand_more_rounded, color: muted),
+                  onTap: () async {
+                    FocusScope.of(formContext).unfocus();
+                    final selected = await chooseClassSubject(name);
+                    if (selected != null && formContext.mounted) {
+                      update(() => name = selected);
+                    }
+                  },
+                ),
+              ),
+              const SizedBox(height: 18),
+              Text(
+                'Se repite cada semana',
+                style: TextStyle(
+                  color: muted,
+                  fontWeight: FontWeight.w600,
+                  fontSize: 12,
+                ),
+              ),
+              const SizedBox(height: 7),
+              Material(
+                color: palette.background,
+                borderRadius: BorderRadius.circular(16),
+                clipBehavior: Clip.antiAlias,
+                child: Column(
+                  children: [
+                    scheduleRow(
+                      Icons.calendar_month_outlined,
+                      'Día',
+                      days[weekday - 1],
+                      () async {
+                        final selected = await sheet<int>(
+                          (_) => ScheduleDayPicker(
+                            initial: weekday,
+                            slots: slots
+                                .where((s) => !identical(s, old))
+                                .toList(),
+                            names: names,
+                            styles: styles,
+                          ),
+                        );
+                        if (selected != null && formContext.mounted) {
+                          update(() => weekday = selected);
+                        }
+                      },
+                      key: const ValueKey('class-day'),
+                    ),
+                    Divider(height: 1, indent: 48, color: line),
+                    scheduleRow(
+                      Icons.schedule_rounded,
+                      'Desde',
+                      from,
+                      () => pickTime(true),
+                      key: const ValueKey('class-start'),
+                    ),
+                    Divider(height: 1, indent: 48, color: line),
+                    scheduleRow(
+                      Icons.schedule_rounded,
+                      'Hasta',
+                      to,
+                      () => pickTime(false),
+                      key: const ValueKey('class-end'),
+                    ),
+                  ],
+                ),
+              ),
+              if (start != null && end != null && end > start) ...[
+                const SizedBox(height: 10),
+                Text(
+                  '${end - start} min de clase',
+                  style: TextStyle(color: muted, fontSize: 12),
+                ),
+              ],
+              if (error != null) ...[
+                const SizedBox(height: 9),
+                Text(
+                  error,
+                  style: TextStyle(
+                    color: palette.dark
+                        ? const Color(0xffffb4a9)
+                        : const Color(0xff9d352b),
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+              const SizedBox(height: 16),
+              tap(
+                'Guardar clase',
+                valid ? () => Navigator.pop(context, 1) : null,
+                primary: true,
+              ),
+              if (old != null) ...[
+                const SizedBox(height: 8),
+                tap('Quitar del horario', () => Navigator.pop(context, 0)),
+              ],
+            ],
+          );
+        },
+      ),
+    );
+    if (result == null || !mounted) return;
+    final updated = slots.where((s) => !identical(s, old)).toList();
+    if (result == 1) {
+      final start = parseClassTime(from);
+      final end = parseClassTime(to, allowEndOfDay: true);
+      if (name == null ||
+          !names.contains(name) ||
+          start == null ||
+          end == null ||
+          end <= start ||
+          updated.any(
+            (s) => s['day'] == weekday && s['start'] < end && s['end'] > start,
+          )) {
+        return;
+      }
+      updated.add({'day': weekday, 'name': name, 'start': start, 'end': end});
+    }
+    updated.sort((a, b) => (a['start'] as int).compareTo(b['start'] as int));
+    try {
+      await channel.invokeMethod('save', settingsJson(names, updated));
+      if (mounted) setState(() => slots = updated);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('No se pudo guardar el horario. Inténtalo de nuevo.'),
+          ),
+        );
+      }
+    }
+  }
+
+  Future<String?> chooseSubject(BuildContext context, String current) =>
+      showModalBottomSheet<String>(
+        context: context,
+        isScrollControlled: true,
+        useSafeArea: true,
+        backgroundColor: palette.surface,
+        showDragHandle: true,
+        builder: (ctx) => SafeArea(
+          top: false,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.sizeOf(ctx).height * .72,
+            ),
+            child: ListView(
+              shrinkWrap: true,
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+              children: [
+                Row(
+                  children: [
+                    Expanded(child: title('Elegir materia', 26)),
+                    IconButton(
+                      tooltip: 'Cerrar',
+                      onPressed: () => Navigator.pop(ctx),
+                      icon: Icon(Icons.close_rounded, color: muted),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                note('Al elegir una materia, se guardará el apunte ahí.'),
+                const SizedBox(height: 12),
+                for (final n in [...names, ''])
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 7),
+                    child: Material(
+                      borderRadius: BorderRadius.circular(16),
+                      color: n == current ? palette.tint : paper,
+                      child: ListTile(
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                        leading: Container(
+                          width: 38,
+                          height: 38,
+                          decoration: BoxDecoration(
+                            color: subjectColors(n)[0],
+                            borderRadius: BorderRadius.circular(11),
+                          ),
+                          child: Icon(
+                            n.isEmpty
+                                ? Icons.folder_open_rounded
+                                : Icons.auto_stories_rounded,
+                            size: 20,
+                            color: subjectColors(n)[1],
+                          ),
+                        ),
+                        title: Text(
+                          label(n),
+                          style: TextStyle(
+                            color: ink,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        trailing: n == current
+                            ? Icon(Icons.check_circle_rounded, color: blue)
+                            : Icon(Icons.chevron_right_rounded, color: muted),
+                        onTap: () {
+                          touchFeedback();
+                          Navigator.pop(ctx, n);
+                        },
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      );
+
+  Future<void> picture(Map p) async {
+    final reviewing = p['state'] == 1;
+    final candidates = reviewing
+        ? items.where((item) => item['state'] == 1).toList()
+        : <Map>[p];
+    Map shown = p;
+    final tag = await Navigator.of(context).push<String>(
+      MaterialPageRoute(
+        builder: (ctx) => StatefulBuilder(
+          builder: (context, update) {
+            final suggested = subject(shown);
+            final colors = subjectColors(suggested);
+            return AnnotatedRegion<SystemUiOverlayStyle>(
+              value: const SystemUiOverlayStyle(
+                statusBarColor: Colors.transparent,
+                statusBarIconBrightness: Brightness.light,
+                statusBarBrightness: Brightness.dark,
+                systemNavigationBarColor: Color(0xff171b2b),
+                systemNavigationBarIconBrightness: Brightness.light,
+              ),
+              child: Scaffold(
+                backgroundColor: const Color(0xff171b2b),
+                body: SafeArea(
+                  child: LayoutBuilder(
+                    builder: (context, limits) => Column(
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(8, 6, 14, 4),
+                          child: Row(
+                            children: [
+                              IconButton(
+                                tooltip: 'Volver',
+                                icon: const Icon(
+                                  Icons.arrow_back_rounded,
+                                  color: Colors.white,
+                                ),
+                                onPressed: () => Navigator.pop(ctx),
+                              ),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      reviewing
+                                          ? 'Confirmar foto'
+                                          : 'Apunte original',
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontWeight: FontWeight.w700,
+                                        fontSize: 16,
+                                      ),
+                                    ),
+                                    Text(
+                                      shown['time'] == 0
+                                          ? 'Sin fecha'
+                                          : day(date(shown)),
+                                      style: const TextStyle(
+                                        color: Color(0xffd6dcf0),
+                                        fontSize: 12,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              if (reviewing)
+                                Text(
+                                  '${candidates.indexWhere((item) => item['id'] == shown['id']) + 1} de ${candidates.length}',
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                        Expanded(
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 4,
+                            ),
+                            child: InteractiveViewer(
+                              key: ValueKey(shown['id']),
+                              maxScale: 5,
+                              child: Center(
+                                child: Photo(shown['src'], large: true),
+                              ),
+                            ),
+                          ),
+                        ),
+                        if (reviewing &&
+                            candidates.length > 1 &&
+                            limits.maxHeight > 570)
+                          SizedBox(
+                            height: 58,
+                            child: ListView.separated(
+                              scrollDirection: Axis.horizontal,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 4,
+                              ),
+                              itemCount: candidates.length,
+                              separatorBuilder: (_, _) =>
+                                  const SizedBox(width: 7),
+                              itemBuilder: (_, index) {
+                                final item = candidates[index];
+                                final selected = shown['id'] == item['id'];
+                                return Semantics(
+                                  button: true,
+                                  selected: selected,
+                                  label: 'Foto ${index + 1}',
+                                  child: InkWell(
+                                    onTap: () {
+                                      touchFeedback();
+                                      update(() => shown = item);
+                                    },
+                                    child: Container(
+                                      width: 50,
+                                      padding: const EdgeInsets.all(2),
+                                      decoration: BoxDecoration(
+                                        color: selected
+                                            ? const Color(0xffb5a5ff)
+                                            : Colors.transparent,
+                                        borderRadius: BorderRadius.circular(9),
+                                      ),
+                                      child: ClipRRect(
+                                        borderRadius: BorderRadius.circular(7),
+                                        child: Photo(
+                                          item['src'],
+                                          key: ValueKey(item['src']),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
+                          ),
+                        Container(
+                          decoration: BoxDecoration(
+                            color: palette.surface,
+                            borderRadius: BorderRadius.vertical(
+                              top: Radius.circular(28),
+                            ),
+                          ),
+                          constraints: BoxConstraints(
+                            maxHeight: limits.maxHeight * .60,
+                          ),
+                          child: SingleChildScrollView(
+                            padding: const EdgeInsets.fromLTRB(20, 18, 20, 8),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (reviewing) ...[
+                                  title('¿Es un apunte?', 24),
+                                  const SizedBox(height: 6),
+                                  note('Guárdalo o déjalo fuera de Quaterno.'),
+                                  const SizedBox(height: 13),
+                                ],
+                                Row(
+                                  children: [
+                                    Container(
+                                      width: 40,
+                                      height: 40,
+                                      decoration: BoxDecoration(
+                                        color: colors[0],
+                                        borderRadius: BorderRadius.circular(12),
+                                      ),
+                                      child: Icon(
+                                        suggested.isEmpty
+                                            ? Icons.folder_open_rounded
+                                            : Icons.auto_stories_rounded,
+                                        color: colors[1],
+                                        size: 23,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 11),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            reviewing
+                                                ? 'Materia sugerida'
+                                                : 'Materia',
+                                            style: TextStyle(
+                                              color: muted,
+                                              fontSize: 12,
+                                            ),
+                                          ),
+                                          Text(
+                                            label(suggested),
+                                            style: TextStyle(
+                                              color: ink,
+                                              fontWeight: FontWeight.w800,
+                                              fontSize: 17,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    if (reviewing)
+                                      TextButton(
+                                        onPressed: () async {
+                                          final value = await chooseSubject(
+                                            ctx,
+                                            suggested,
+                                          );
+                                          if (ctx.mounted && value != null) {
+                                            Navigator.pop(ctx, value);
+                                          }
+                                        },
+                                        child: const Text('Otra materia'),
+                                      ),
+                                  ],
+                                ),
+                                const SizedBox(height: 14),
+                                tap(
+                                  reviewing
+                                      ? 'Guardar apunte'
+                                      : 'Cambiar materia',
+                                  () async {
+                                    if (reviewing) {
+                                      Navigator.pop(ctx, suggested);
+                                    } else {
+                                      final value = await chooseSubject(
+                                        ctx,
+                                        suggested,
+                                      );
+                                      if (ctx.mounted && value != null) {
+                                        Navigator.pop(ctx, value);
+                                      }
+                                    }
+                                  },
+                                  primary: true,
+                                  icon: reviewing
+                                      ? Icons.check_rounded
+                                      : Icons.edit_outlined,
+                                ),
+                                TextButton.icon(
+                                  onPressed: () {
+                                    touchFeedback();
+                                    Navigator.pop(ctx, '!');
+                                  },
+                                  icon: const Icon(
+                                    Icons.visibility_off_outlined,
+                                    size: 19,
+                                  ),
+                                  label: Text(
+                                    reviewing
+                                        ? 'No es un apunte'
+                                        : 'Ocultar de Quaterno',
+                                  ),
+                                  style: TextButton.styleFrom(
+                                    foregroundColor: muted,
+                                    minimumSize: const Size(48, 48),
+                                  ),
+                                ),
+                                Text(
+                                  'La foto original no se borra.',
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(color: muted, fontSize: 11),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+    p = shown;
+    if (tag == null || !mounted) return;
+    try {
+      await channel.invokeMethod('tag', {'id': p['id'], 'tag': tag});
+      await sync();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            backgroundColor: mint,
+            content: Text(
+              tag == '!'
+                  ? 'Oculta de Quaterno. Original intacto.'
+                  : 'Guardado en ${label(tag)}',
+              style: const TextStyle(color: Color(0xff20283a)),
+            ),
+            action: SnackBarAction(
+              textColor: const Color(0xff20283a),
+              label: 'Deshacer',
+              onPressed: () async {
+                try {
+                  await channel.invokeMethod('tag', {
+                    'id': p['id'],
+                    'tag': p['fixed'] ? p['tag'] : null,
+                  });
+                  await sync();
+                } catch (_) {
+                  if (mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text(
+                          'No se pudo deshacer. Inténtalo de nuevo.',
+                        ),
+                      ),
+                    );
+                  }
+                }
+              },
+            ),
+          ),
+        );
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('No se pudo guardar el cambio. Inténtalo de nuevo.'),
+          ),
+        );
+      }
+    }
+  }
+
+  Widget thumb(Map p, {bool hero = false}) {
+    final name = label(subject(p));
+    final colors = subjectColors(subject(p));
+    return Semantics(
+      button: true,
+      label: 'Abrir foto de $name',
+      child: Card(
+        margin: const EdgeInsets.only(bottom: 13),
+        elevation: 0,
+        color: Colors.transparent,
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(hero ? 23 : 16),
+        ),
+        child: InkWell(
+          onTap: () {
+            touchFeedback();
+            picture(p);
+          },
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              AspectRatio(
+                aspectRatio: hero ? 1.58 : 1.08,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(hero ? 23 : 16),
+                  child: Photo(p['src'], key: ValueKey(p['src'])),
+                ),
+              ),
+              Padding(
+                padding: EdgeInsets.symmetric(
+                  horizontal: 3,
+                  vertical: hero ? 10 : 8,
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 8,
+                      height: 8,
+                      decoration: BoxDecoration(
+                        color: colors[1],
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                    const SizedBox(width: 7),
+                    Expanded(
+                      child: Text(
+                        name,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          color: ink,
+                          fontSize: hero ? 16 : 13,
+                        ),
+                      ),
+                    ),
+                    if (p['time'] != 0 && hero)
+                      Text(
+                        hour(date(p).hour * 60 + date(p).minute),
+                        style: TextStyle(color: muted, fontSize: 12),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  List<Widget> gallery(List<Map> photos, {bool previewHero = true}) {
+    final groups = <String, List<Map>>{};
+    for (final p in photos) {
+      groups
+          .putIfAbsent(
+            p['time'] == 0
+                ? 'Sin fecha'
+                : DateUtils.isSameDay(date(p), DateTime.now())
+                ? 'Hoy'
+                : day(date(p)),
+            () => [],
+          )
+          .add(p);
+    }
+    final result = <Widget>[];
+    for (final entry in groups.entries) {
+      final list = entry.value;
+      result.add(
+        Padding(
+          padding: const EdgeInsets.only(top: 12, bottom: 12),
+          child: Row(
+            children: [
+              Expanded(child: title(entry.key, 19)),
+              Text(
+                '${list.length} ${list.length == 1 ? 'foto' : 'fotos'}',
+                style: TextStyle(color: muted, fontSize: 13),
+              ),
+            ],
+          ),
+        ),
+      );
+      if (previewHero && (result.length == 1 || list.length.isOdd)) {
+        result.add(thumb(list.removeAt(0), hero: true));
+      }
+      for (int i = 0; i < list.length; i += 2) {
+        result.add(
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(child: thumb(list[i])),
+              const SizedBox(width: 12),
+              Expanded(
+                child: i + 1 < list.length
+                    ? thumb(list[i + 1])
+                    : const SizedBox(),
+              ),
+            ],
+          ),
+        );
+      }
+    }
+    return result;
+  }
+
+  Widget surface({
+    required Widget child,
+    EdgeInsets padding = const EdgeInsets.all(16),
+  }) => Container(
+    padding: padding,
+    decoration: BoxDecoration(
+      color: palette.surface,
+      borderRadius: BorderRadius.circular(18),
+      border: Border.all(color: line),
+    ),
+    child: child,
+  );
+
+  Widget reviewCard(List<Map> photos) {
+    final count = photos.length;
+    return Material(
+      borderRadius: BorderRadius.circular(22),
+      clipBehavior: Clip.antiAlias,
+      color: const Color(0xff332f76),
+      child: Ink(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            colors: [Color(0xff332f76), Color(0xff6752b2)],
+          ),
+        ),
+        child: InkWell(
+          onTap: () {
+            touchFeedback();
+            open('!');
+          },
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: LayoutBuilder(
+              builder: (context, limits) {
+                final showStack =
+                    limits.maxWidth >= 275 &&
+                    MediaQuery.textScalerOf(context).scale(14) <= 18;
+                return Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Por revisar',
+                            style: TextStyle(
+                              color: Color(0xffddd6ff),
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          Text(
+                            '$count',
+                            style: const TextStyle(
+                              fontFamily: 'SpaceGrotesk',
+                              fontSize: 40,
+                              height: 1.05,
+                              fontWeight: FontWeight.w700,
+                              color: Colors.white,
+                            ),
+                          ),
+                          Text(
+                            count == 1 ? 'foto pendiente' : 'fotos pendientes',
+                            style: const TextStyle(
+                              color: Color(0xfff1edff),
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const SizedBox(height: 9),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 11,
+                              vertical: 10,
+                            ),
+                            decoration: BoxDecoration(
+                              color: const Color(0xfff3efff),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: const Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Flexible(
+                                  child: Text(
+                                    'Revisar ahora',
+                                    style: TextStyle(
+                                      color: Color(0xff423a93),
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                ),
+                                SizedBox(width: 4),
+                                Icon(
+                                  Icons.chevron_right_rounded,
+                                  color: Color(0xff423a93),
+                                  size: 16,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (showStack)
+                      SizedBox(
+                        width: 132,
+                        height: 130,
+                        child: Stack(
+                          clipBehavior: Clip.hardEdge,
+                          children: [
+                            for (int i = 0; i < photos.length && i < 3; i++)
+                              Positioned(
+                                left: [38.0, 3.0, 37.0][i],
+                                top: [4.0, 35.0, 66.0][i],
+                                child: Transform.rotate(
+                                  angle: [-.13, .12, -.07][i],
+                                  child: Container(
+                                    width: 88,
+                                    height: 61,
+                                    padding: const EdgeInsets.all(4),
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xfff8f5ef),
+                                      boxShadow: [
+                                        BoxShadow(
+                                          color: Colors.black.withValues(
+                                            alpha: .18,
+                                          ),
+                                          blurRadius: 6,
+                                          offset: const Offset(0, 2),
+                                        ),
+                                      ],
+                                    ),
+                                    child: Photo(
+                                      photos[i]['src'],
+                                      key: ValueKey(photos[i]['src']),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                  ],
+                );
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget subjectSchedule(String name) {
+    final classes = slots.where((s) => s['name'] == name).toList()
+      ..sort((a, b) {
+        final day = (a['day'] as int).compareTo(b['day']);
+        return day == 0
+            ? (a['start'] as int).compareTo(b['start'] as int)
+            : day;
+      });
+    if (classes.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 9, top: 8),
+      child: surface(
+        padding: EdgeInsets.zero,
+        child: ExpansionTile(
+          initiallyExpanded: true,
+          tilePadding: const EdgeInsets.symmetric(horizontal: 16),
+          childrenPadding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
+          shape: const Border(),
+          collapsedShape: const Border(),
+          leading: Icon(Icons.calendar_month_rounded, color: blue),
+          title: Text(
+            'Clases semanales',
+            style: TextStyle(
+              color: ink,
+              fontWeight: FontWeight.w700,
+              fontSize: 15,
+            ),
+          ),
+          subtitle: Text(
+            '${classes.length} ${classes.length == 1 ? 'clase' : 'clases'}',
+            style: TextStyle(color: muted, fontSize: 12),
+          ),
+          children: [
+            LayoutBuilder(
+              builder: (context, limits) => Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final slot in classes)
+                    SizedBox(
+                      width: limits.maxWidth >= 250
+                          ? (limits.maxWidth - 8) / 2
+                          : limits.maxWidth,
+                      child: Material(
+                        color: paper,
+                        borderRadius: BorderRadius.circular(12),
+                        child: ListTile(
+                          dense: true,
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 2,
+                          ),
+                          title: Text(
+                            days[slot['day'] - 1],
+                            style: const TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                          subtitle: Text(
+                            '${hour(slot['start'])} – ${hour(slot['end'])}',
+                          ),
+                          onTap: () => schedule(slot),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget emptyAlbum() => surface(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SizedBox(height: 8),
+        Center(child: SizedBox(width: 144, child: NotebookCover('Quaterno'))),
+        const SizedBox(height: 22),
+        title('Tus fotos de clase, juntas.', 26),
+        const SizedBox(height: 10),
+        note(
+          'Toma fotos con tu cámara de siempre. Quaterno encuentra tus apuntes sin subirlos a internet.',
+        ),
+        const SizedBox(height: 24),
+        tap(
+          'Elegir acceso a fotos',
+          busy ? null : () => sync('allow'),
+          icon: Icons.photo_library_outlined,
+          primary: true,
+        ),
+        const SizedBox(height: 12),
+        tap(
+          'Importar una foto',
+          busy ? null : () => sync('pick'),
+          icon: Icons.add_photo_alternate_outlined,
+        ),
+      ],
+    ),
+  );
+
+  Widget notebook(String name, List<Map> photos) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 4),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Semantics(
+          button: true,
+          label: 'Abrir ${label(name)}',
+          child: InkWell(
+            borderRadius: BorderRadius.circular(18),
+            onTap: () {
+              touchFeedback();
+              open(name);
+            },
+            child: NotebookCover(
+              name,
+              colorIndex: names.indexOf(name),
+              style: styles[name],
+              photo: photos.isEmpty
+                  ? null
+                  : Photo(
+                      photos.first['src'],
+                      key: ValueKey(photos.first['src']),
+                    ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 9),
+        Row(
+          children: [
+            Expanded(
+              child: InkWell(
+                onTap: () => open(name),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 7),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        label(name),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: ink,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        '${photos.length} ${photos.length == 1 ? 'foto' : 'fotos'}',
+                        style: TextStyle(color: muted, fontSize: 12),
+                      ),
+                      const SizedBox(height: 7),
+                      Text(
+                        name.isEmpty
+                            ? 'Por organizar'
+                            : slots
+                                  .where((s) => s['name'] == name)
+                                  .map(
+                                    (s) => const [
+                                      'Lun',
+                                      'Mar',
+                                      'Mié',
+                                      'Jue',
+                                      'Vie',
+                                      'Sáb',
+                                      'Dom',
+                                    ][s['day'] - 1],
+                                  )
+                                  .toSet()
+                                  .join(' · '),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: muted,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            if (name.isNotEmpty)
+              IconButton(
+                tooltip: 'Editar ${label(name)}',
+                onPressed: () => createName(name),
+                icon: Icon(Icons.edit_outlined, color: muted, size: 18),
+              ),
+          ],
+        ),
+      ],
+    ),
+  );
+
+  Widget subjectHeader(String name, int count) {
+    final classes = slots.where((s) => s['name'] == name).length;
+    return Container(
+      padding: const EdgeInsets.all(13),
+      decoration: BoxDecoration(
+        color: palette.tint,
+        borderRadius: BorderRadius.circular(21),
+      ),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 112,
+            child: NotebookCover(
+              name,
+              colorIndex: names.indexOf(name),
+              style: styles[name],
+            ),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                title(label(name), 23),
+                const SizedBox(height: 9),
+                Text(
+                  '$classes ${classes == 1 ? 'clase semanal' : 'clases semanales'}',
+                  style: TextStyle(
+                    color: blue,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  '$count ${count == 1 ? 'foto' : 'fotos'}',
+                  style: TextStyle(color: muted),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void open(String? name) => setState(() => view = name);
+
+  @override
+  Widget build(BuildContext context) {
+    // A short, one-time entrance can finish even when the first scan is fast.
+    // On a load error, show the error immediately instead.
+    if (starting || (!brandFinished && warning == null)) {
+      return QuaternoStartup(
+        onComplete: () {
+          if (mounted && !brandFinished) setState(() => brandFinished = true);
+        },
+      );
+    }
+    final album = items.where((p) => p['state'] == 2).toList();
+    final review = items.where((p) => p['state'] == 1).toList();
+    final home = tab == 0 && view == null;
+    final heading = view == null
+        ? ['Tus apuntes', 'Materias', 'Tu horario'][tab]
+        : view == '!'
+        ? 'Por revisar'
+        : label(view!);
+    final subjects = [...names, if (album.any((p) => subject(p) == '')) ''];
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle(
+        statusBarColor: Colors.transparent,
+        statusBarIconBrightness: palette.dark
+            ? Brightness.light
+            : Brightness.dark,
+        statusBarBrightness: palette.dark ? Brightness.dark : Brightness.light,
+        systemNavigationBarColor: palette.background,
+        systemNavigationBarIconBrightness: palette.dark
+            ? Brightness.light
+            : Brightness.dark,
+        systemNavigationBarContrastEnforced: false,
+      ),
+      child: PopScope(
+        canPop: view == null,
+        onPopInvokedWithResult: (ok, _) {
+          if (!ok) open(null);
+        },
+        child: Scaffold(
+          body: SafeArea(
+            child: Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 4, 12, 3),
+                  child: Row(
+                    children: [
+                      if (view != null)
+                        action(
+                          Icons.arrow_back_rounded,
+                          'Volver',
+                          () => open(null),
+                        )
+                      else ...[
+                        Image.asset(
+                          palette.dark
+                              ? 'assets/brand/mark-night.png'
+                              : 'assets/brand/mark.png',
+                          width: 35,
+                          height: 35,
+                          excludeFromSemantics: true,
+                        ),
+                        const SizedBox(width: 0),
+                        Expanded(
+                          child: Text(
+                            'uaterno',
+                            semanticsLabel: 'Quaterno',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: ink,
+                              fontFamily: 'SpaceGrotesk',
+                              fontSize: 23,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: -.8,
+                            ),
+                          ),
+                        ),
+                      ],
+                      if (view != null) const Spacer(),
+                      if (widget.onToggleTheme != null && view == null) ...[
+                        action(
+                          palette.dark
+                              ? Icons.light_mode_outlined
+                              : Icons.dark_mode_outlined,
+                          palette.dark ? 'Modo Papel' : 'Modo Tinta',
+                          () => widget.onToggleTheme!(palette.dark),
+                        ),
+                        const SizedBox(width: 4),
+                      ],
+                      if (tab == 1 && view == null)
+                        action(
+                          Icons.add_rounded,
+                          'Nueva materia',
+                          initialized ? createName : null,
+                        ),
+                      if (home) ...[
+                        action(
+                          Icons.add_photo_alternate_outlined,
+                          'Importar foto',
+                          busy ? null : () => sync('pick'),
+                        ),
+                        const SizedBox(width: 2),
+                        action(
+                          Icons.sync_rounded,
+                          'Sincronizar',
+                          busy ? null : sync,
+                        ),
+                      ],
+                      if (view == null && tab == 2)
+                        TextButton.icon(
+                          onPressed: initialized ? addSchedule : null,
+                          icon: const Icon(Icons.add_rounded, size: 21),
+                          label: const Text('Agregar'),
+                        ),
+                      if (view != null && view != '!' && view!.isNotEmpty)
+                        action(
+                          Icons.edit_outlined,
+                          'Editar materia',
+                          () => createName(view),
+                        ),
+                    ],
+                  ),
+                ),
+                if (busy)
+                  LinearProgressIndicator(
+                    minHeight: 2,
+                    color: blue,
+                    backgroundColor: line,
+                  ),
+                Expanded(
+                  child: view == null && tab == 2
+                      ? calendarPage()
+                      : ListView(
+                          padding: const EdgeInsets.fromLTRB(20, 14, 20, 26),
+                          key: ValueKey('$tab:$view'),
+                          children: [
+                            if (view != null && view != '!' && view!.isNotEmpty)
+                              subjectHeader(
+                                view!,
+                                album.where((p) => subject(p) == view).length,
+                              )
+                            else
+                              title(heading, 30),
+                            const SizedBox(height: 8),
+                            if (warning != null)
+                              Padding(
+                                padding: const EdgeInsets.only(bottom: 12),
+                                child: note(warning!),
+                              ),
+                            if (busy)
+                              Padding(
+                                padding: const EdgeInsets.only(bottom: 12),
+                                child: note(
+                                  remaining > 0
+                                      ? 'Quedan $remaining fotos por analizar.'
+                                      : 'Buscando apuntes…',
+                                ),
+                              ),
+                            if (view != null) ...[
+                              if (view != '!' && view!.isNotEmpty)
+                                subjectSchedule(view!),
+                              if (view == '!') ...[
+                                Container(
+                                  padding: const EdgeInsets.all(14),
+                                  decoration: BoxDecoration(
+                                    color: palette.tint,
+                                    borderRadius: BorderRadius.circular(16),
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      Text(
+                                        '${review.length}',
+                                        style: TextStyle(
+                                          color: blue,
+                                          fontFamily: 'SpaceGrotesk',
+                                          fontSize: 28,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 12),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            title('Fotos pendientes', 17),
+                                            note(
+                                              'Los originales siempre se conservan.',
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(height: 12),
+                              ],
+                              if (view != '!') ...[
+                                const SizedBox(height: 13),
+                                title('Apuntes', 22),
+                                const SizedBox(height: 10),
+                              ],
+                              if (!busy &&
+                                  (view == '!'
+                                      ? review.isEmpty
+                                      : !album.any((p) => subject(p) == view)))
+                                surface(
+                                  child: Column(
+                                    children: [
+                                      Icon(
+                                        view == '!'
+                                            ? Icons.check_circle_outline_rounded
+                                            : Icons.auto_stories_outlined,
+                                        color: blue,
+                                        size: 42,
+                                      ),
+                                      const SizedBox(height: 12),
+                                      title(
+                                        view == '!'
+                                            ? 'Todo revisado.'
+                                            : 'Tu cuaderno está listo',
+                                        19,
+                                      ),
+                                      if (view != '!') ...[
+                                        const SizedBox(height: 6),
+                                        note('Tus fotos aparecerán aquí.'),
+                                      ],
+                                    ],
+                                  ),
+                                ),
+                              if (view != '!') ...[
+                                const SizedBox(height: 12),
+                                tap(
+                                  'Agregar foto',
+                                  busy ? null : () => sync('pick', view),
+                                  icon: Icons.add_photo_alternate_outlined,
+                                  primary: true,
+                                ),
+                              ],
+                              ...gallery(
+                                view == '!'
+                                    ? review
+                                    : album
+                                          .where((p) => subject(p) == view)
+                                          .toList(),
+                                previewHero: view != '!',
+                              ),
+                            ] else if (home) ...[
+                              note(day(DateTime.now())),
+                              const SizedBox(height: 10),
+                              if (access == 0 && !busy) ...[
+                                const SizedBox(height: 12),
+                                emptyAlbum(),
+                              ],
+                              if (access == 1)
+                                tap(
+                                  'Acceso limitado · Cambiar',
+                                  busy ? null : () => sync('allow'),
+                                  icon: Icons.photo_library_outlined,
+                                ),
+                              if (review.isNotEmpty) reviewCard(review),
+                              if (album.isEmpty && access != 0 && !busy) ...[
+                                const SizedBox(height: 16),
+                                surface(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      title(
+                                        'Tu próximo apunte empieza aquí',
+                                        22,
+                                      ),
+                                      const SizedBox(height: 10),
+                                      note(
+                                        'Cuando tomes una foto de clase, sincroniza para encontrarla.',
+                                      ),
+                                      const SizedBox(height: 18),
+                                      tap(
+                                        'Sincronizar fotos',
+                                        sync,
+                                        primary: true,
+                                        icon: Icons.sync_rounded,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                              ...gallery(album),
+                            ] else if (tab == 1) ...[
+                              note(
+                                '${names.length} ${names.length == 1 ? 'materia' : 'materias'} en tu biblioteca',
+                              ),
+                              const SizedBox(height: 16),
+
+                              if (subjects.isEmpty && initialized)
+                                surface(
+                                  child: note(
+                                    'Crea tu primera materia para reunir sus fotos.',
+                                  ),
+                                ),
+                              for (int i = 0; i < subjects.length; i += 2)
+                                Padding(
+                                  padding: const EdgeInsets.only(bottom: 13),
+                                  child: Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Expanded(
+                                        child: notebook(
+                                          subjects[i],
+                                          album
+                                              .where(
+                                                (p) =>
+                                                    subject(p) == subjects[i],
+                                              )
+                                              .toList(),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 12),
+                                      Expanded(
+                                        child: i + 1 < subjects.length
+                                            ? notebook(
+                                                subjects[i + 1],
+                                                album
+                                                    .where(
+                                                      (p) =>
+                                                          subject(p) ==
+                                                          subjects[i + 1],
+                                                    )
+                                                    .toList(),
+                                              )
+                                            : const SizedBox(),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                            ],
+                          ],
+                        ),
+                ),
+              ],
+            ),
+          ),
+          bottomNavigationBar: MargenDock(
+            selected: tab,
+            onSelect: (i) => setState(() {
+              view = null;
+              tab = i;
+              editingSchedule = false;
+            }),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class Photo extends StatefulWidget {
+  final String uri;
+  final bool large;
+  const Photo(this.uri, {super.key, this.large = false});
+  @override
+  State<Photo> createState() => _PhotoState();
+}
+
+class _PhotoState extends State<Photo> {
+  late final future = channel.invokeMethod<Uint8List>('image', {
+    'id': widget.uri,
+    'size': widget.large ? 2400 : 720,
+  });
+  @override
+  Widget build(BuildContext context) => FutureBuilder<Uint8List?>(
+    future: future,
+    builder: (c, s) => s.hasData
+        ? Image.memory(
+            s.data!,
+            fit: widget.large ? BoxFit.contain : BoxFit.cover,
+          )
+        : ColoredBox(
+            color: MargenPalette.of(c).tint,
+            child: Icon(
+              s.hasError ? Icons.broken_image_outlined : Icons.image_outlined,
+              color: MargenPalette.of(c).secondary,
+            ),
+          ),
+  );
+}
