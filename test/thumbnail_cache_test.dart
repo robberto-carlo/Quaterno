@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:margen/main.dart';
+import 'package:margen/photos.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -20,7 +21,7 @@ void main() {
         calls++;
         return pending.future;
       });
-      final cache = ThumbnailCache();
+      final cache = ThumbnailCache(channel);
       final first = cache.get(('photo', 1));
       final second = cache.get(('photo', 1));
       expect(identical(first, second), isTrue);
@@ -39,7 +40,7 @@ void main() {
         calls.add(call.arguments['id'] as String);
         return Uint8List.fromList([1]);
       });
-      final cache = ThumbnailCache(capacity: 2);
+      final cache = ThumbnailCache(channel, capacity: 2);
       await cache.get(('photo', 1));
       await cache.get(('photo', 2));
       await cache.get(('other', 1));
@@ -58,7 +59,7 @@ void main() {
       if (++calls == 1) throw PlatformException(code: 'media');
       return Uint8List.fromList([1]);
     });
-    final cache = ThumbnailCache();
+    final cache = ThumbnailCache(channel);
     expect(await cache.get(('photo', 1)), isNull);
     expect(await cache.get(('photo', 1)), isNotNull);
     expect(calls, 2);

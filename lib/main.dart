@@ -11,6 +11,7 @@ import 'startup.dart';
 import 'tec_schedule.dart';
 import 'schedule_pickers.dart';
 import 'cover_picker.dart';
+import 'photos.dart';
 
 const channel = MethodChannel('margen');
 void main() {
@@ -101,7 +102,7 @@ class _AlbumState extends State<Album> with WidgetsBindingObserver {
   List<Slot> slots = [];
   Map<String, CoverStyle> styles = {};
   List<Map> items = [];
-  final thumbnails = ThumbnailCache();
+  final thumbnails = ThumbnailCache(channel);
   int tab = 0, access = 0, remaining = 0;
   bool editingSchedule = false, movingClass = false;
   bool importingSchedule = false;
@@ -662,7 +663,20 @@ class _AlbumState extends State<Album> with WidgetsBindingObserver {
         replaceConflicts: replaceChoices,
       );
       final updated = plan.resultingSlots;
-      await channel.invokeMethod('save', settingsJson(plan.names, updated));
+      try {
+        await channel.invokeMethod('save', settingsJson(plan.names, updated));
+      } catch (_) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                'No se pudo guardar el horario. Inténtalo de nuevo.',
+              ),
+            ),
+          );
+        }
+        return;
+      }
       if (!mounted) return;
       setState(() {
         names = plan.names;
@@ -2623,112 +2637,4 @@ class _AlbumState extends State<Album> with WidgetsBindingObserver {
       ),
     );
   }
-}
-
-typedef PhotoKey = (String, int);
-PhotoKey photoKey(Map p) => (p['src'] as String, p['version'] as int? ?? 0);
-
-/// Small in-memory cache; share pending requests and keep thumbnail bytes
-/// stable so Flutter can reuse decoded images. Never save photos to disk here.
-class ThumbnailCache {
-  final int capacity;
-  ThumbnailCache({this.capacity = 24}) : assert(capacity > 0);
-  final _entries = <PhotoKey, Future<Uint8List?>>{};
-
-  Future<Uint8List?> get(PhotoKey key) {
-    final cached = _entries.remove(key);
-    if (cached != null) {
-      _entries[key] = cached;
-      return cached;
-    }
-    late final Future<Uint8List?> request;
-    request = channel
-        .invokeMethod<Uint8List>('image', {'id': key.$1, 'size': 720})
-        .then(
-          (bytes) {
-            if (identical(_entries[key], request)) {
-              if (bytes == null) {
-                _entries.remove(key);
-              } else {
-                _entries[key] = SynchronousFuture(bytes);
-              }
-            }
-            return bytes;
-          },
-          onError: (Object _, StackTrace _) {
-            if (identical(_entries[key], request)) _entries.remove(key);
-            return null;
-          },
-        );
-    _entries[key] = request;
-    if (_entries.length > capacity) _entries.remove(_entries.keys.first);
-    return request;
-  }
-
-  void retain(Set<PhotoKey> visible) {
-    _entries.removeWhere((key, _) => !visible.contains(key));
-  }
-}
-
-class Photo extends StatefulWidget {
-  final String uri;
-  final int version;
-  final ThumbnailCache cache;
-  final bool large;
-  const Photo(
-    this.uri, {
-    super.key,
-    required this.cache,
-    this.version = 0,
-    this.large = false,
-  });
-  @override
-  State<Photo> createState() => _PhotoState();
-}
-
-class _PhotoState extends State<Photo> {
-  late Future<Uint8List?> future = load();
-
-  Future<Uint8List?> load() => widget.large
-      ? channel.invokeMethod<Uint8List>('image', {
-          'id': widget.uri,
-          'size': 2400,
-        })
-      : widget.cache.get((widget.uri, widget.version));
-
-  @override
-  void didUpdateWidget(covariant Photo oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.uri != widget.uri ||
-        oldWidget.version != widget.version ||
-        oldWidget.large != widget.large ||
-        oldWidget.cache != widget.cache) {
-      future = load();
-    }
-  }
-
-  Widget placeholder(BuildContext context, {bool failed = false}) => ColoredBox(
-    color: MargenPalette.of(context).tint,
-    child: failed
-        ? Center(
-            child: Icon(
-              Icons.broken_image_outlined,
-              color: MargenPalette.of(context).secondary,
-            ),
-          )
-        : null,
-  );
-
-  @override
-  Widget build(BuildContext context) => FutureBuilder<Uint8List?>(
-    key: ValueKey((widget.uri, widget.version, widget.large)),
-    future: future,
-    builder: (c, s) => s.hasData && s.connectionState == ConnectionState.done
-        ? Image.memory(
-            s.data!,
-            fit: widget.large ? BoxFit.contain : BoxFit.cover,
-            errorBuilder: (_, _, _) => placeholder(c, failed: true),
-          )
-        : placeholder(c, failed: s.connectionState == ConnectionState.done),
-  );
 }

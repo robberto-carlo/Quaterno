@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:margen/main.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:margen/agenda.dart';
@@ -170,6 +171,44 @@ Salón 101
       await tester.pumpAndSettle();
     },
   );
+  testWidgets('a save failure does not change the imported schedule', (
+    tester,
+  ) async {
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'settings') {
+        return '{"names":["Manual"],"slots":[]}';
+      }
+      if (call.method == 'pickSchedule') return {'text': iris, 'ocr': false};
+      if (call.method == 'save') throw PlatformException(code: 'storage');
+      return {'access': 2, 'items': [], 'errors': 0, 'remaining': 0};
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    await tester.binding.setSurfaceSize(const Size(390, 850));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(const MaterialApp(home: Album()));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Horario'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Agregar'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Importar horario del Tec'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Importar horario'));
+    await tester.tap(find.text('Importar horario'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('No se pudo guardar el horario. Inténtalo de nuevo.'),
+      findsOneWidget,
+    );
+    expect(find.text('0 materias · 0 sesiones semanales'), findsOneWidget);
+    await tester.tap(find.byTooltip('Materias'));
+    await tester.pumpAndSettle();
+    expect(find.text('Manual'), findsOneWidget);
+    expect(find.text('Materia A'), findsNothing);
+  });
+
   test('IRIS public example pattern: different daily times and subperiods', () {
     final data = parseTecSchedule('''
 Mi horario
