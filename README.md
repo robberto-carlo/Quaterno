@@ -39,11 +39,22 @@ flutter build apk --release --target-platform android-arm64 --split-per-abi
 
 Estructura principal:
 
-- `lib/main.dart`: arranque, idioma y temas.
-- `lib/album.dart`: estado compartido y pantalla principal. Sus partes están en `lib/album/` (carpetas, materias, clases, importación, horario, fotos y revisión).
-- `lib/week_calendar.dart`: calendario semanal. `lib/agenda.dart`: reglas de horarios, sin interfaz.
-- `lib/design.dart`: colores, portadas y botones.
-- `android/.../MainActivity.kt`: permisos, galería y PDF. `PhotoClassifier.kt`: reconocimiento de apuntes. `ClassSchedule.kt`: filtro por horario.
+```text
+lib/
+  main.dart     arranque
+  app.dart      tema, idioma y transición claro/oscuro
+  screens/      pantallas: album (apuntes, materias, horario y revisión) y startup
+  widgets/      piezas reutilizables: botones, encabezados, tarjetas, calendario, portadas
+  models/       clases, portadas e ilustraciones, y sus reglas
+  services/     canal con Android, lectura e importación del PDF, caché de miniaturas
+  theme/        colores y tema
+  utils/        fechas, conteos y vibración
+test/           pruebas con la misma organización que lib
+```
+
+La pantalla `screens/album/` comparte un solo estado: `album_screen.dart` lo guarda y cada sección está en su propio archivo.
+
+En `android/.../`: `MainActivity.kt` (permisos, galería y PDF), `PhotoClassifier.kt` (reconocimiento de apuntes) y `ClassSchedule.kt` (filtro por horario).
 
 Las pruebas nativas del filtro horario se pueden ejecutar con Kotlin/JVM (sin Android): compila `ClassSchedule.kt` y `test/native/ClassScheduleTest.kt` juntos y ejecuta `dev.carlo.margen.ClassScheduleTestKt`.
 
