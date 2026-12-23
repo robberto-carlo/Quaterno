@@ -19,6 +19,37 @@ final _timeRange = RegExp(
   caseSensitive: false,
 );
 
+final _campusPlace = RegExp(
+  r'^\s*[A-Z]{2,5}\s*\|\s*([^|\n]+?)\s*(?:\|\s*([^|\n]+?)\s*)?$',
+  multiLine: true,
+);
+final _roomAfterBuilding = RegExp(
+  r'^\s*((?:Aulas|Edificio)\s+\S+)\s+(\d[\w-]*)\s*$',
+  multiLine: true,
+);
+final _building = RegExp(
+  r'^\s*((?:Aulas|Edificio)\s+[^|\n]+?)\s*$',
+  multiLine: true,
+);
+final _room = RegExp(r'^\s*Sal[oó]n:?\s+([^|\n]+?)\s*$', multiLine: true);
+final _crn = RegExp(r'\bCRN:?\s*(\d+)');
+
+/// Place and CRN as printed. Unconfirmed values are left out, never guessed.
+Map<String, String> _details(String body, String place) {
+  final both =
+      _campusPlace.firstMatch(place) ?? _roomAfterBuilding.firstMatch(place);
+  final values = {
+    'crn': _crn.firstMatch(body)?.group(1),
+    'building': both?.group(1) ?? _building.firstMatch(place)?.group(1),
+    'room': both != null ? both.group(2) : _room.firstMatch(place)?.group(1),
+  };
+  return {
+    for (final MapEntry(:key, :value) in values.entries)
+      if (value != null && !value.toLowerCase().contains('por confirmar'))
+        key: value,
+  };
+}
+
 String _clean(String text) => text
     .replaceAll('\uFB01', 'fi')
     .replaceAll('\uFB02', 'fl')
@@ -59,7 +90,12 @@ TecSchedule parseTecSchedule(String raw) {
   final slots = <Slot>[];
   final unscheduled = <String>{};
 
-  void add(String name, String body, RegExpMatch? dates) {
+  void add(
+    String name,
+    String body,
+    RegExpMatch? dates,
+    Map<String, String> details,
+  ) {
     name = name.trim();
     if (name.isEmpty || name == '!' || name.length > 200) return;
     names.add(name);
@@ -88,6 +124,7 @@ TecSchedule parseTecSchedule(String raw) {
           'end': end,
           'fromDate': dateKey(from),
           'toDate': dateKey(to),
+          ...details,
         };
         if (!slotOccursInRange(slot)) {
           unscheduled.add(name);
@@ -101,7 +138,7 @@ TecSchedule parseTecSchedule(String raw) {
   }
 
   final units = RegExp(
-    r'Unidad de formaci[oó]n:\s*[A-Z0-9.-]+\s*\n',
+    r'Unidad de formaci[oó]n:\s*([A-Z0-9.-]+)\s*\n',
     caseSensitive: false,
   ).allMatches(text).toList();
   if (units.isNotEmpty &&
@@ -115,13 +152,22 @@ TecSchedule parseTecSchedule(String raw) {
       final name = lines.first.trim();
       final body = lines.skip(1).join('\n');
       final ranges = _dateRange.allMatches(body).toList();
+      final code = {'code': units[i].group(1)!};
       // IRIS places a date range after a group's day/time rows.
       if (ranges.length <= 1) {
-        add(name, body, ranges.firstOrNull);
+        add(name, body, ranges.firstOrNull, {...code, ..._details(body, body)});
       } else {
         var cursor = 0;
-        for (final range in ranges) {
-          add(name, body.substring(cursor, range.start), range);
+        for (final (index, range) in ranges.indexed) {
+          // The place is printed right after its own dates.
+          final place = body.substring(
+            range.end,
+            index + 1 < ranges.length ? ranges[index + 1].start : body.length,
+          );
+          add(name, body.substring(cursor, range.start), range, {
+            ...code,
+            ..._details(body, place),
+          });
           cursor = range.end;
         }
         if (_timeRange.hasMatch(body.substring(cursor))) unscheduled.add(name);
@@ -131,7 +177,7 @@ TecSchedule parseTecSchedule(String raw) {
     // MiTec's Detail view repeats a period/date range for each class row.
     final dates = _dateRange.allMatches(text).toList();
     final code = RegExp(
-      r'^\s*[A-Z][A-Z0-9]+\.\d{2,4}\s+([^\n]+)',
+      r'^\s*([A-Z][A-Z0-9]+)\.\d{2,4}\s+([^\n]+)',
       multiLine: true,
     );
     for (var i = 0; i < dates.length; i++) {
@@ -141,7 +187,11 @@ TecSchedule parseTecSchedule(String raw) {
       );
       final match = code.firstMatch(block);
       if (match != null) {
-        add(match.group(1)!, block.substring(match.end), dates[i]);
+        final body = block.substring(match.end);
+        add(match.group(2)!, body, dates[i], {
+          'code': match.group(1)!,
+          ..._details(body, body),
+        });
       }
     }
   }
@@ -222,7 +272,13 @@ ScheduleImportPlan planScheduleImport(
   var duplicates = 0;
   for (final original in draft.slots) {
     final slot = {...original, 'name': matchName(original['name'] as String)};
-    if (result.any((old) => sameSlot(old, slot))) {
+    final same = result.indexWhere((old) => sameSlot(old, slot));
+    if (same >= 0) {
+      // Fills in what the saved class lacks; what the user wrote stays.
+      result[same] = {
+        for (final key in classDetails) key: ?slot[key],
+        ...result[same],
+      };
       duplicates++;
       continue;
     }

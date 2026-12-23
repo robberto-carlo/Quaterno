@@ -13,9 +13,10 @@ Quaterno es una aplicación Android para estudiantes que organiza las fotografí
 ## Cómo usarla
 
 1. Otorga acceso a las fotos que quieras organizar. Android 14 o posterior permite limitar la selección.
-2. Crea las materias y sus horarios o importa el PDF desde **Horario > Agregar > Importar horario del Tec**.
+2. Crea las materias y sus horarios o importa el PDF desde **Horario > + > Importar horario del Tec**.
 3. Toma fotos con la cámara habitual y vuelve a Quaterno. Puedes revisar o corregir su clasificación.
-4. Explora las materias, consulta las fotos y navega por las semanas del horario. Desde Horario > Editar > Borrar clases puedes quitar los horarios de una materia o de todas, sin borrar fotos originales.
+4. En **Materias > Crear carpeta** puedes agrupar materias, por ejemplo por semestre. El menú de tres puntos cambia el nombre, mete o saca materias y borra la carpeta, con o sin sus materias. Al borrar una materia, sus fotos pasan a **Sin materia**.
+5. Explora las materias, consulta las fotos y navega por las semanas del horario. Cada clase puede llevar edificio, salón, clave y CRN: se leen del PDF o se escriben en **Lugar y clave**. Toca una clase para ver sus datos y abrir sus apuntes; para moverla o cambiarla entra a **Editar** (**Cancelar** deja el horario como estaba). Desde Horario > Editar > Borrar clases puedes quitar los horarios de una materia o de todas, completos o solo ciertos días, sin borrar fotos originales.
 
 ## Tecnología y privacidad
 
@@ -35,6 +36,14 @@ flutter analyze
 flutter test --concurrency=1
 flutter build apk --release --target-platform android-arm64 --split-per-abi
 ```
+
+Estructura principal:
+
+- `lib/main.dart`: arranque, idioma y temas.
+- `lib/album.dart`: estado compartido y pantalla principal. Sus partes están en `lib/album/` (carpetas, materias, clases, importación, horario, fotos y revisión).
+- `lib/week_calendar.dart`: calendario semanal. `lib/agenda.dart`: reglas de horarios, sin interfaz.
+- `lib/design.dart`: colores, portadas y botones.
+- `android/.../MainActivity.kt`: permisos, galería y PDF. `PhotoClassifier.kt`: reconocimiento de apuntes. `ClassSchedule.kt`: filtro por horario.
 
 Las pruebas nativas del filtro horario se pueden ejecutar con Kotlin/JVM (sin Android): compila `ClassSchedule.kt` y `test/native/ClassScheduleTest.kt` juntos y ejecuta `dev.carlo.margen.ClassScheduleTestKt`.
 

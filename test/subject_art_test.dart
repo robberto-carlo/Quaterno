@@ -13,6 +13,10 @@ void main() {
     expect(subjectArt('Dibujo'), SubjectArt.general);
     expect(subjectArt('Educación física'), SubjectArt.sports);
     expect(subjectArt('Geografía'), SubjectArt.geography);
+    expect(subjectArt('Fotografía'), SubjectArt.photography);
+    expect(subjectArt('Estadística'), SubjectArt.statistics);
+    expect(subjectArt('Química'), SubjectArt.chemistry);
+    expect(subjectArt('Robótica'), SubjectArt.robotics);
   });
 
   testWidgets('illustrated cover renders in narrow layouts', (tester) async {

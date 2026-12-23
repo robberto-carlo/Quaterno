@@ -19,7 +19,7 @@ class _QuaternoStartupState extends State<QuaternoStartup>
   late final AnimationController _motion =
       AnimationController(
         vsync: this,
-        duration: const Duration(milliseconds: 1500),
+        duration: const Duration(milliseconds: 1100),
         value: 0,
       )..addStatusListener((status) {
         if (status == AnimationStatus.completed && !notified) {
@@ -80,13 +80,16 @@ class _QuaternoStartupState extends State<QuaternoStartup>
                 key: const ValueKey('startup-logo'),
                 animation: _motion,
                 builder: (context, _) {
-                  final t = reduced
-                      ? 1.0
-                      : Curves.easeInOutCubic.transform(_motion.value);
-                  final reveal = ((t - .12) / .88).clamp(0.0, 1.0);
+                  final v = reduced ? 1.0 : _motion.value;
+                  // The Q settles as the first letter of the name.
+                  // It shrinks first; the word follows.
+                  final settle = Curves.easeInOutCubic.transform(v);
+                  final reveal = Curves.easeOutCubic.transform(
+                    ((v - .4) / .6).clamp(0.0, 1.0),
+                  );
                   // The native 288dp vector scales its artwork to 68%.
                   const initialSize = 288 * .68;
-                  final size = initialSize - (initialSize - 65) * t;
+                  final size = initialSize + (65 - initialSize) * settle;
                   return Stack(
                     alignment: Alignment.center,
                     children: [
@@ -112,15 +115,18 @@ class _QuaternoStartupState extends State<QuaternoStartup>
                                   child: Opacity(
                                     key: const ValueKey('startup-word-reveal'),
                                     opacity: reveal,
-                                    child: const Text(
-                                      'uaterno',
-                                      style: TextStyle(
-                                        color: Colors.white,
-                                        fontFamily: 'SpaceGrotesk',
-                                        fontSize: 43,
-                                        fontWeight: FontWeight.w600,
-                                        letterSpacing: -1.6,
-                                        height: 1,
+                                    child: Transform.translate(
+                                      offset: Offset(-24 * (1 - reveal), 0),
+                                      child: const Text(
+                                        'uaterno',
+                                        style: TextStyle(
+                                          color: Colors.white,
+                                          fontFamily: 'SpaceGrotesk',
+                                          fontSize: 43,
+                                          fontWeight: FontWeight.w600,
+                                          letterSpacing: -1.6,
+                                          height: 1,
+                                        ),
                                       ),
                                     ),
                                   ),
@@ -131,7 +137,7 @@ class _QuaternoStartupState extends State<QuaternoStartup>
                         ),
                       ),
                       Transform.translate(
-                        offset: const Offset(0, 58),
+                        offset: Offset(0, 58 + 10 * (1 - reveal)),
                         child: Opacity(
                           opacity: reveal,
                           child: const Text(
@@ -163,6 +169,7 @@ class QuaternoMarkPainter extends CustomPainter {
   final Color primary, secondary, tail;
   const QuaternoMarkPainter({
     this.pulse = 0,
+
     this.primary = Colors.white,
     this.secondary = const Color(0xffdadfff),
     this.tail = QuaternoStartup.mint,
@@ -183,6 +190,7 @@ class QuaternoMarkPainter extends CustomPainter {
       ..strokeCap = StrokeCap.round
       ..color = primary;
     const radians = math.pi / 180;
+
     canvas.drawArc(arc, 60 * radians, 210 * radians, false, stroke);
     canvas.drawArc(
       arc,
@@ -191,6 +199,7 @@ class QuaternoMarkPainter extends CustomPainter {
       false,
       stroke..color = secondary,
     );
+
     canvas.drawLine(
       const Offset(58, 56),
       Offset(80 + 2 * pulse, 78 + 2 * pulse),

@@ -30,7 +30,8 @@ void main() {
   });
 
   test('cover style validates and round trips without affecting defaults', () {
-    expect(artNames.length, 15);
+    expect(artNames.keys, unorderedEquals(SubjectArt.values));
+    expect(colorNames.length, covers.length);
     expect(artNames[SubjectArt.sports], 'Deportes');
     expect(artNames[SubjectArt.geography], 'Geografía');
     final style = CoverStyle.fromJson({'color': 5, 'art': 'chemistry'});

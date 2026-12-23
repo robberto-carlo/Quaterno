@@ -22,7 +22,7 @@ void main() {
       final circle = find.byKey(
         ValueKey('dock-feedback-${Icons.home_rounded.codePoint}'),
       );
-      expect(tester.getSize(circle), const Size(42, 42));
+      expect(tester.getSize(circle), const Size(32, 32));
       final center = tester.getCenter(icon);
       final gesture = await tester.startGesture(center + const Offset(-55, 0));
       await tester.pump(const Duration(milliseconds: 150));

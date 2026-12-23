@@ -5,7 +5,7 @@ import 'agenda.dart';
 import 'design.dart';
 
 class ScheduleDayPicker extends StatefulWidget {
-  final int initial;
+  final List<int> initial;
   final List<Slot> slots;
   final List<String> names;
   final Map<String, CoverStyle> styles;
@@ -21,17 +21,19 @@ class ScheduleDayPicker extends StatefulWidget {
 }
 
 class _ScheduleDayPickerState extends State<ScheduleDayPicker> {
-  late int selected = widget.initial;
+  late final selected = widget.initial.toSet();
   @override
   Widget build(BuildContext context) {
     final p = MargenPalette.of(context);
-    final agenda = widget.slots.where((s) => s['day'] == selected).toList()
-      ..sort((a, b) => (a['start'] as int).compareTo(b['start'] as int));
+    final chosen = selected.toList()..sort();
+    List<Slot> agenda(int day) =>
+        widget.slots.where((s) => s['day'] == day).toList()
+          ..sort((a, b) => (a['start'] as int).compareTo(b['start'] as int));
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
-          'Elegir día',
+          'Elegir días',
           style: TextStyle(
             fontFamily: 'SpaceGrotesk',
             fontSize: 26,
@@ -41,7 +43,7 @@ class _ScheduleDayPickerState extends State<ScheduleDayPicker> {
         ),
         const SizedBox(height: 3),
         Text(
-          'Tu semana habitual',
+          'Toca un día para elegirlo o quitarlo',
           style: TextStyle(color: p.secondary, fontSize: 13),
         ),
         const SizedBox(height: 18),
@@ -53,12 +55,14 @@ class _ScheduleDayPickerState extends State<ScheduleDayPicker> {
                   key: ValueKey('class-day-$i'),
                   label: days[i],
                   button: true,
-                  selected: selected == i + 1,
+                  selected: selected.contains(i + 1),
                   child: InkWell(
                     borderRadius: BorderRadius.circular(16),
                     onTap: () {
                       touchFeedback();
-                      setState(() => selected = i + 1);
+                      setState(() {
+                        if (!selected.remove(i + 1)) selected.add(i + 1);
+                      });
                     },
                     child: Column(
                       children: [
@@ -68,7 +72,9 @@ class _ScheduleDayPickerState extends State<ScheduleDayPicker> {
                           width: 40,
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
-                            color: selected == i + 1 ? p.accent : p.background,
+                            color: selected.contains(i + 1)
+                                ? p.accent
+                                : p.background,
                           ),
                           alignment: Alignment.center,
                           child: Text(
@@ -82,7 +88,7 @@ class _ScheduleDayPickerState extends State<ScheduleDayPicker> {
                               'Dom',
                             ][i],
                             style: TextStyle(
-                              color: selected == i + 1
+                              color: selected.contains(i + 1)
                                   ? Theme.of(context).colorScheme.onPrimary
                                   : p.text,
                               fontFamily: 'SpaceGrotesk',
@@ -110,32 +116,28 @@ class _ScheduleDayPickerState extends State<ScheduleDayPicker> {
           ],
         ),
         const SizedBox(height: 22),
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                days[selected - 1],
-                style: TextStyle(
-                  color: p.text,
-                  fontWeight: FontWeight.w800,
-                  fontSize: 18,
+        for (final day in chosen) ...[
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  days[day - 1],
+                  style: TextStyle(
+                    color: p.text,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 18,
+                  ),
                 ),
               ),
-            ),
-            Text(
-              '${agenda.length} ${agenda.length == 1 ? 'clase' : 'clases'}',
-              style: TextStyle(color: p.secondary, fontSize: 12),
-            ),
-          ],
-        ),
-        const SizedBox(height: 10),
-        if (agenda.isEmpty)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 15),
-            child: Text('Día libre', style: TextStyle(color: p.secondary)),
-          )
-        else
-          for (final s in agenda)
+              Text(switch (agenda(day).length) {
+                0 => 'Día libre',
+                1 => '1 clase',
+                final count => '$count clases',
+              }, style: TextStyle(color: p.secondary, fontSize: 12)),
+            ],
+          ),
+          const SizedBox(height: 10),
+          for (final s in agenda(day))
             Padding(
               padding: const EdgeInsets.only(bottom: 10),
               child: Row(
@@ -185,10 +187,17 @@ class _ScheduleDayPickerState extends State<ScheduleDayPicker> {
                 ],
               ),
             ),
+        ],
         const SizedBox(height: 12),
         FilledButton(
-          onPressed: () => Navigator.pop(context, selected),
-          child: const Text('Elegir día'),
+          onPressed: chosen.isEmpty
+              ? null
+              : () => Navigator.pop(context, chosen),
+          child: Text(switch (chosen.length) {
+            0 => 'Elige al menos un día',
+            1 => 'Elegir día',
+            final count => 'Elegir $count días',
+          }),
         ),
       ],
     );

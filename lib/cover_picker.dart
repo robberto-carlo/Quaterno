@@ -24,6 +24,15 @@ const artNames = <SubjectArt, String>{
   SubjectArt.music: 'Música',
   SubjectArt.sports: 'Deportes',
   SubjectArt.geography: 'Geografía',
+  SubjectArt.astronomy: 'Astronomía',
+  SubjectArt.statistics: 'Estadística',
+  SubjectArt.economics: 'Economía',
+  SubjectArt.law: 'Derecho',
+  SubjectArt.health: 'Salud',
+  SubjectArt.engineering: 'Ingeniería',
+  SubjectArt.robotics: 'Robótica',
+  SubjectArt.ecology: 'Ecología',
+  SubjectArt.photography: 'Fotografía',
 };
 const colorNames = [
   'Índigo',
@@ -34,6 +43,14 @@ const colorNames = [
   'Azul',
   'Oliva',
   'Grafito',
+  'Coral',
+  'Girasol',
+  'Lima',
+  'Turquesa',
+  'Cobalto',
+  'Ciruela',
+  'Cacao',
+  'Bosque',
 ];
 
 class CoverPicker extends StatefulWidget {
@@ -145,16 +162,18 @@ class _CoverPickerState extends State<CoverPicker> {
                           height: 35,
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
-                            color: covers[i][0],
+                            color: i == selectedColor
+                                ? covers[i][1]
+                                : Color.lerp(covers[i][0], covers[i][1], .45),
                             border: Border.all(
-                              width: i == selectedColor ? 2.5 : 1,
-                              color: i == selectedColor ? p.accent : p.border,
+                              width: i == selectedColor ? 3 : 1.5,
+                              color: i == selectedColor ? p.text : covers[i][1],
                             ),
                           ),
                           child: i == selectedColor
                               ? Icon(
                                   Icons.check_rounded,
-                                  color: covers[i][1],
+                                  color: Colors.white,
                                   size: 19,
                                 )
                               : null,

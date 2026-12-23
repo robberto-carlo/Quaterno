@@ -66,6 +66,59 @@ Salón 101
     expect(data.names, ['Fundamentos']);
     expect(data.slots.map((s) => s['day']), [1, 4]);
     expect(data.slots.first['fromDate'], '2026-08-10');
+    expect(data.slots.first['building'], 'Aulas II');
+    expect(data.slots.first['room'], '101');
+    expect(data.slots.first['code'], 'TC1000');
+    expect(data.slots.first['crn'], '100');
+  });
+  test('place, code and CRN are read as printed and never guessed', () {
+    Map details(Slot s) => {for (final key in classDetails) key: ?s[key]};
+    final slots = parseTecSchedule(iris).slots;
+    expect(details(slots.first), {
+      'code': 'C1000',
+      'crn': '1',
+      'building': 'Aulas II',
+      'room': '100',
+    });
+    expect(slots.last['room'], '101');
+    Map one(String tail) => details(
+      parseTecSchedule(
+        'Mi horario\nUnidad de formación: C1\nMateria\nLun 09:00 - 10:00\n'
+        '10.08.2026 - 04.12.2026 Presencial\n$tail',
+      ).slots.single,
+    );
+    expect(one('Aulas II 115-J\nHorario 1 de 2'), {
+      'code': 'C1',
+      'building': 'Aulas II',
+      'room': '115-J',
+    });
+    expect(one('MTY | Salón de prueba'), {
+      'code': 'C1',
+      'building': 'Salón de prueba',
+    });
+    expect(one('MTY | Por confirmar\nCRN por confirmar'), {'code': 'C1'});
+    // Each period keeps its own room.
+    final moved = parseTecSchedule(
+      'Mi horario\nUnidad de formación: C1\nMateria\n'
+      'Lun 09:00 - 10:00\n10.08.2026 - 13.09.2026\nMTY | Aulas I | 1\n'
+      'Lun 09:00 - 10:00\n21.09.2026 - 25.10.2026\nMTY | Aulas II | 2',
+    ).slots;
+    expect(moved.map((s) => s['room']), ['1', '2']);
+  });
+  test('importing again completes saved classes without replacing edits', () {
+    final draft = parseTecSchedule(iris);
+    final saved = [
+      {
+        for (final e in draft.slots.first.entries)
+          if (!classDetails.contains(e.key)) e.key: e.value,
+        'room': 'Mi salón',
+      },
+    ];
+    final plan = planScheduleImport(draft, ['Materia A'], saved);
+    expect(plan.duplicates, 1);
+    expect(plan.resultingSlots.first['room'], 'Mi salón');
+    expect(plan.resultingSlots.first['building'], 'Aulas II');
+    expect(plan.resultingSlots.first['code'], 'C1000');
   });
   test('multiple IRIS day/time rows share one documented period', () {
     final original = iris.replaceFirst(
@@ -132,7 +185,7 @@ Salón 101
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Horario'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Agregar'));
+      await tester.tap(find.byTooltip('Agregar'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Importar horario del Tec'));
       await tester.pumpAndSettle();
@@ -191,7 +244,7 @@ Salón 101
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Horario'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Agregar'));
+    await tester.tap(find.byTooltip('Agregar'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Importar horario del Tec'));
     await tester.pumpAndSettle();
@@ -344,7 +397,7 @@ Lun 10:05 - 11:25
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Horario'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Agregar'));
+    await tester.tap(find.byTooltip('Agregar'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Importar horario del Tec'));
     await tester.pumpAndSettle();

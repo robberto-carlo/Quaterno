@@ -40,7 +40,7 @@ void main() {
       await tester.tap(find.byTooltip('Horario'));
       await tester.pumpAndSettle();
       expect(find.byTooltip('Física, Lunes, 08:00 a 09:00'), findsOneWidget);
-      expect(find.text('Física'), findsOneWidget);
+      expect(find.byTooltip(RegExp('^Física, ')), findsOneWidget);
       await tester.tap(find.byTooltip('Materias'));
       await tester.pumpAndSettle();
       expect(find.text('Física'), findsOneWidget);

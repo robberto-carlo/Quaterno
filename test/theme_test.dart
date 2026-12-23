@@ -42,7 +42,12 @@ void main() {
     );
     expect(find.byTooltip('Modo Tinta'), findsOneWidget);
     await tester.tap(find.byTooltip('Modo Tinta'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+    // The previous theme is still being uncovered.
+    expect(find.byType(RawImage), findsOneWidget);
     await tester.pumpAndSettle();
+    expect(find.byType(RawImage), findsNothing);
     expect(
       Theme.of(tester.element(find.byType(MargenDock))).brightness,
       Brightness.dark,
@@ -213,5 +218,48 @@ void main() {
     await tester.pumpAndSettle();
     expect(imports, ['Física']);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('every part of the album takes its colors from the theme', (
+    tester,
+  ) async {
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'settings') {
+        return '{"names":["Física"],"slots":[{"name":"Física","day":1,"start":480,"end":540}]}';
+      }
+      return {'access': 2, 'errors': 0, 'remaining': 0, 'items': []};
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    await tester.binding.setSurfaceSize(const Size(390, 850));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final theme = margenTheme(dark: true);
+    await tester.pumpWidget(MaterialApp(theme: theme, home: const Album()));
+    await tester.pumpAndSettle();
+    const palette = MargenPalette(true);
+    Color? color(String text) => tester
+        .widget<RichText>(
+          find.descendant(
+            of: find.text(text).last,
+            matching: find.byType(RichText),
+          ),
+        )
+        .text
+        .style
+        ?.color;
+
+    expect(color('uaterno'), palette.text);
+    await tester.tap(find.byTooltip('Materias'));
+    await tester.pumpAndSettle();
+    expect(color('Física'), palette.text);
+    await tester.tap(find.text('Crear carpeta'));
+    await tester.pumpAndSettle();
+    expect(color('Física'), palette.text);
+    await tester.tap(find.byTooltip('Cerrar'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Horario'));
+    await tester.pumpAndSettle();
+    expect(color('Editar'), palette.accent);
   });
 }

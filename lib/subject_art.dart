@@ -17,6 +17,15 @@ enum SubjectArt {
   music,
   sports,
   geography,
+  astronomy,
+  statistics,
+  economics,
+  law,
+  health,
+  engineering,
+  robotics,
+  ecology,
+  photography,
 }
 
 SubjectArt subjectArt(String name) {
@@ -29,17 +38,19 @@ SubjectArt subjectArt(String name) {
     return SubjectArt.sports;
   }
   if (text.contains('geogra')) return SubjectArt.geography;
+  if (text.contains('quím') || text.contains('quim')) {
+    return SubjectArt.chemistry;
+  }
+  if (text.contains('estad')) return SubjectArt.statistics;
   if (text.contains('fís') ||
       text.contains('fis') ||
-      text.contains('quím') ||
-      text.contains('quim') ||
       text.contains('ciencia')) {
     return SubjectArt.physics;
   }
   if (text.contains('cálc') || text.contains('calc') || text.contains('mate')) {
     return SubjectArt.calculus;
   }
-  if (text.contains('álg') || text.contains('alg') || text.contains('estad')) {
+  if (text.contains('álg') || text.contains('alg')) {
     return SubjectArt.algebra;
   }
   if (text.contains('progra') ||
@@ -52,10 +63,34 @@ SubjectArt subjectArt(String name) {
       text.contains('idioma')) {
     return SubjectArt.language;
   }
-  if (text.contains('español') ||
-      text.contains('historia') ||
-      text.contains('liter')) {
+  if (text.contains('historia')) return SubjectArt.history;
+  if (text.contains('español') || text.contains('liter')) {
     return SubjectArt.reading;
+  }
+  const others = {
+    'biolog': SubjectArt.biology,
+    'geometr': SubjectArt.geometry,
+    'músic': SubjectArt.music,
+    'music': SubjectArt.music,
+    'astron': SubjectArt.astronomy,
+    'econom': SubjectArt.economics,
+    'finanz': SubjectArt.economics,
+    'contab': SubjectArt.economics,
+    'derecho': SubjectArt.law,
+    'salud': SubjectArt.health,
+    'medicina': SubjectArt.health,
+    'anatom': SubjectArt.health,
+    'robót': SubjectArt.robotics,
+    'robot': SubjectArt.robotics,
+    'ingenier': SubjectArt.engineering,
+    'mecán': SubjectArt.engineering,
+    'mecan': SubjectArt.engineering,
+    'ecolog': SubjectArt.ecology,
+    'ambient': SubjectArt.ecology,
+    'fotogr': SubjectArt.photography,
+  };
+  for (final entry in others.entries) {
+    if (text.contains(entry.key)) return entry.value;
   }
   return SubjectArt.general;
 }
@@ -394,6 +429,121 @@ class SubjectIllustration extends CustomPainter {
         }
         canvas.restore();
         canvas.drawCircle(center, radius, stroke);
+      case SubjectArt.astronomy:
+        circle(20, 26, 3, dark);
+        circle(80, 76, 4, fill);
+        circle(78, 20, 2.5, dark);
+        canvas.save();
+        canvas.translate(50, 50);
+        canvas.rotate(-.38);
+        final ring = Rect.fromCenter(
+          center: Offset.zero,
+          width: 82,
+          height: 25,
+        );
+        circle(0, 0, 23, fill);
+        circle(0, 0, 23, stroke);
+        canvas.drawOval(ring, stroke);
+        // The upper half of the planet hides the back of the ring.
+        canvas.clipRect(const Rect.fromLTWH(-20, -30, 40, 30));
+        circle(0, 0, 21, fill);
+        circle(-7, -9, 4, pale);
+        canvas.restore();
+      case SubjectArt.statistics:
+        rounded(20, 53, 15, 26, fill, 4);
+        rounded(43, 38, 15, 41, dark, 4);
+        rounded(66, 22, 15, 57, fill, 4);
+        segment(14, 85, 87, 85);
+        circle(27, 41, 4, dark);
+        circle(50, 26, 4, fill);
+      case SubjectArt.economics:
+        circle(56, 55, 31, dark);
+        circle(48, 48, 32, fill);
+        circle(48, 48, 32, stroke);
+        circle(48, 48, 23, pale);
+        canvas.drawPath(
+          Path()
+            ..moveTo(57, 40)
+            ..cubicTo(51, 33, 38, 35, 39, 42)
+            ..cubicTo(40, 50, 57, 46, 57, 55)
+            ..cubicTo(57, 63, 44, 63, 39, 56),
+          stroke,
+        );
+        segment(48, 31, 48, 34);
+        segment(48, 62, 48, 65);
+      case SubjectArt.law:
+        segment(50, 20, 50, 80);
+        segment(35, 82, 65, 82);
+        segment(23, 30, 77, 30);
+        circle(50, 20, 5, dark);
+        for (final x in [23.0, 77.0]) {
+          final pan = Path()
+            ..moveTo(x - 14, 55)
+            ..quadraticBezierTo(x, 76, x + 14, 55)
+            ..close();
+          canvas.drawPath(pan, fill);
+          canvas.drawPath(pan, stroke);
+          segment(x, 30, x - 13, 54);
+          segment(x, 30, x + 13, 54);
+        }
+      case SubjectArt.health:
+        final heart = Path()
+          ..moveTo(50, 82)
+          ..cubicTo(8, 56, 14, 22, 34, 22)
+          ..cubicTo(43, 22, 48, 28, 50, 34)
+          ..cubicTo(52, 28, 57, 22, 66, 22)
+          ..cubicTo(86, 22, 92, 56, 50, 82)
+          ..close();
+        canvas.drawPath(heart, fill);
+        canvas.drawPath(heart, stroke);
+        segment(29, 51, 40, 51);
+        segment(40, 51, 46, 40);
+        segment(46, 40, 54, 61);
+        segment(54, 61, 59, 51);
+        segment(59, 51, 70, 51);
+      case SubjectArt.engineering:
+        canvas.save();
+        canvas.translate(50, 50);
+        for (var i = 0; i < 8; i++) {
+          rounded(-6.5, -38, 13, 16, dark, 4);
+          canvas.rotate(math.pi / 4);
+        }
+        canvas.restore();
+        circle(50, 50, 26, fill);
+        circle(50, 50, 26, stroke);
+        circle(50, 50, 11, pale);
+        circle(50, 50, 11, stroke);
+      case SubjectArt.robotics:
+        segment(50, 34, 50, 20);
+        circle(50, 18, 5.5, dark);
+        segment(14, 50, 14, 62);
+        segment(86, 50, 86, 62);
+        rounded(23, 34, 54, 45, fill, 14);
+        rounded(23, 34, 54, 45, stroke, 14);
+        for (final x in [39.0, 61.0]) {
+          circle(x, 52, 7, pale);
+          circle(x, 52, 3.5, dark);
+        }
+        segment(42, 67, 58, 67);
+      case SubjectArt.ecology:
+        final leaf = Path()
+          ..moveTo(28, 72)
+          ..cubicTo(12, 40, 40, 18, 82, 18)
+          ..cubicTo(84, 58, 60, 88, 28, 72)
+          ..close();
+        canvas.drawPath(leaf, fill);
+        canvas.drawPath(leaf, stroke);
+        segment(18, 84, 62, 38);
+        segment(43, 58, 43, 44);
+        segment(43, 58, 58, 58);
+      case SubjectArt.photography:
+        rounded(36, 21, 28, 20, dark, 6);
+        rounded(14, 31, 72, 49, fill, 12);
+        rounded(14, 31, 72, 49, stroke, 12);
+        circle(50, 56, 16, pale);
+        circle(50, 56, 16, stroke);
+        circle(50, 56, 6, dark);
+        circle(74, 43, 3.5, dark);
       case SubjectArt.general:
         rounded(19, 21, 60, 63, fill, 14);
         rounded(26, 27, 45, 51, pale, 8);

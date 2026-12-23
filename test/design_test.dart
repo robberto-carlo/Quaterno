@@ -57,7 +57,7 @@ void main() {
     expect(find.text('Dom'), findsOneWidget);
     expect(find.text('00:00'), findsOneWidget);
     expect(find.text('24:00'), findsOneWidget);
-    await tester.tap(find.text('Agregar'));
+    await tester.tap(find.byTooltip('Agregar'));
     await tester.pumpAndSettle();
     expect(find.text('Crear clase manual'), findsOneWidget);
     await tester.tap(find.text('Importar horario del Tec'));
