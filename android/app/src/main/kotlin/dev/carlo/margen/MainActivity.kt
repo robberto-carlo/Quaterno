@@ -22,7 +22,7 @@ import java.util.concurrent.Executors
 
 class MainActivity : FlutterActivity() {
     private val queue = Executors.newSingleThreadExecutor()
-    private val thumbnails = Executors.newSingleThreadExecutor()
+    private val thumbnails = Executors.newFixedThreadPool(2)
     private val documents = Executors.newSingleThreadExecutor()
     private val prefs by lazy { getSharedPreferences("album",0) }
     private val labeler by lazy { ImageLabeling.getClient(ImageLabelerOptions.Builder().setConfidenceThreshold(0.05f).build()) }
@@ -84,8 +84,18 @@ class MainActivity : FlutterActivity() {
                         r.success(when(call.method){
                             "scan" -> scan()
                             "image" -> {
-                                val b=bitmap(Uri.parse(call.argument<String>("id")),call.argument<Int>("size")!!)
-                                java.io.ByteArrayOutputStream().use { b.compress(Bitmap.CompressFormat.JPEG,90,it); b.recycle(); it.toByteArray() }
+                                val uri=Uri.parse(call.argument<String>("id"))
+                                val size=call.argument<Int>("size")!!
+                                val b=if(size<=720) {
+                                    try { contentResolver.loadThumbnail(uri,android.util.Size(size,size),null) }
+                                    catch(e:java.io.IOException) { bitmap(uri,size) }
+                                    catch(e:UnsupportedOperationException) { bitmap(uri,size) }
+                                    catch(e:IllegalArgumentException) { bitmap(uri,size) }
+                                    catch(e:SecurityException) { bitmap(uri,size) }
+                                } else bitmap(uri,size)
+                                try {
+                                    java.io.ByteArrayOutputStream().use { b.compress(Bitmap.CompressFormat.JPEG,90,it); it.toByteArray() }
+                                } finally { b.recycle() }
                             }
                             else -> null
                         })
@@ -357,7 +367,7 @@ class MainActivity : FlutterActivity() {
                     if(applicationInfo.flags and 2 !=0) android.util.Log.i("MargenQA","$id $state "+(android.os.SystemClock.elapsedRealtime()-start))
                 }catch(e:Exception){failures++;return}
             }
-            if(state>0)items.add(mapOf("id" to id,"src" to src,"time" to time,"state" to state,"tag" to (tag?:""),"fixed" to (tag!=null)))
+            if(state>0)items.add(mapOf("id" to id,"src" to src,"time" to time,"version" to version,"state" to state,"tag" to (tag?:""),"fixed" to (tag!=null)))
         }
         for((k,v) in prefs.all)if(k.startsWith("manual")){
             val u=Uri.parse(v.toString())

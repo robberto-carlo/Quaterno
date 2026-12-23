@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -100,6 +101,7 @@ class _AlbumState extends State<Album> with WidgetsBindingObserver {
   List<Slot> slots = [];
   Map<String, CoverStyle> styles = {};
   List<Map> items = [];
+  final thumbnails = ThumbnailCache();
   int tab = 0, access = 0, remaining = 0;
   bool editingSchedule = false, movingClass = false;
   bool importingSchedule = false;
@@ -178,6 +180,17 @@ class _AlbumState extends State<Album> with WidgetsBindingObserver {
         remaining = data['remaining'];
         items = List<Map>.from(data['items'])
           ..sort((a, b) => b['time'].compareTo(a['time']));
+        thumbnails.retain(items.map(photoKey).toSet());
+        if (starting) {
+          // Decode only the first visible photos while the entrance plays.
+          final first = [
+            ...items.where((p) => p['state'] == 1).take(3),
+            ...items.where((p) => p['state'] == 2).take(4),
+          ];
+          for (final p in first) {
+            unawaited(warmThumbnail(p));
+          }
+        }
         if (data['errors'] > 0) warning = 'Algunas fotos no se pudieron abrir.';
         setState(() => starting = false);
         if (remaining > 0) {
@@ -198,6 +211,21 @@ class _AlbumState extends State<Album> with WidgetsBindingObserver {
       });
     }
   }
+
+  Future<void> warmThumbnail(Map p) async {
+    final bytes = await thumbnails.get(photoKey(p));
+    if (bytes != null && mounted && active) {
+      await precacheImage(MemoryImage(bytes), context, onError: (_, _) {});
+    }
+  }
+
+  Photo photo(Map p, {bool large = false}) => Photo(
+    p['src'],
+    key: ValueKey(photoKey(p)),
+    version: p['version'] as int? ?? 0,
+    cache: thumbnails,
+    large: large,
+  );
 
   DateTime date(Map p) => DateTime.fromMillisecondsSinceEpoch(p['time']);
   String subject(Map p) => p['fixed']
@@ -1466,9 +1494,7 @@ class _AlbumState extends State<Album> with WidgetsBindingObserver {
                             child: InteractiveViewer(
                               key: ValueKey(shown['id']),
                               maxScale: 5,
-                              child: Center(
-                                child: Photo(shown['src'], large: true),
-                              ),
+                              child: Center(child: photo(shown, large: true)),
                             ),
                           ),
                         ),
@@ -1509,10 +1535,7 @@ class _AlbumState extends State<Album> with WidgetsBindingObserver {
                                       ),
                                       child: ClipRRect(
                                         borderRadius: BorderRadius.circular(7),
-                                        child: Photo(
-                                          item['src'],
-                                          key: ValueKey(item['src']),
-                                        ),
+                                        child: photo(item),
                                       ),
                                     ),
                                   ),
@@ -1740,7 +1763,7 @@ class _AlbumState extends State<Album> with WidgetsBindingObserver {
                 aspectRatio: hero ? 1.58 : 1.08,
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(hero ? 23 : 16),
-                  child: Photo(p['src'], key: ValueKey(p['src'])),
+                  child: photo(p),
                 ),
               ),
               Padding(
@@ -1972,10 +1995,7 @@ class _AlbumState extends State<Album> with WidgetsBindingObserver {
                                         ),
                                       ],
                                     ),
-                                    child: Photo(
-                                      photos[i]['src'],
-                                      key: ValueKey(photos[i]['src']),
-                                    ),
+                                    child: photo(photos[i]),
                                   ),
                                 ),
                               ),
@@ -2111,12 +2131,7 @@ class _AlbumState extends State<Album> with WidgetsBindingObserver {
               name,
               colorIndex: names.indexOf(name),
               style: styles[name],
-              photo: photos.isEmpty
-                  ? null
-                  : Photo(
-                      photos.first['src'],
-                      key: ValueKey(photos.first['src']),
-                    ),
+              photo: photos.isEmpty ? null : photo(photos.first),
             ),
           ),
         ),
@@ -2527,7 +2542,7 @@ class _AlbumState extends State<Album> with WidgetsBindingObserver {
                                       ),
                                       const SizedBox(height: 10),
                                       note(
-                                        'Cuando tomes una foto de clase, sincroniza para encontrarla.',
+                                        'Cuando tomes una foto de clase, vuelve a Quaterno para encontrarla.',
                                       ),
                                       const SizedBox(height: 18),
                                       tap(
@@ -2610,35 +2625,110 @@ class _AlbumState extends State<Album> with WidgetsBindingObserver {
   }
 }
 
+typedef PhotoKey = (String, int);
+PhotoKey photoKey(Map p) => (p['src'] as String, p['version'] as int? ?? 0);
+
+/// Small in-memory cache; share pending requests and keep thumbnail bytes
+/// stable so Flutter can reuse decoded images. Never save photos to disk here.
+class ThumbnailCache {
+  final int capacity;
+  ThumbnailCache({this.capacity = 24}) : assert(capacity > 0);
+  final _entries = <PhotoKey, Future<Uint8List?>>{};
+
+  Future<Uint8List?> get(PhotoKey key) {
+    final cached = _entries.remove(key);
+    if (cached != null) {
+      _entries[key] = cached;
+      return cached;
+    }
+    late final Future<Uint8List?> request;
+    request = channel
+        .invokeMethod<Uint8List>('image', {'id': key.$1, 'size': 720})
+        .then(
+          (bytes) {
+            if (identical(_entries[key], request)) {
+              if (bytes == null) {
+                _entries.remove(key);
+              } else {
+                _entries[key] = SynchronousFuture(bytes);
+              }
+            }
+            return bytes;
+          },
+          onError: (Object _, StackTrace _) {
+            if (identical(_entries[key], request)) _entries.remove(key);
+            return null;
+          },
+        );
+    _entries[key] = request;
+    if (_entries.length > capacity) _entries.remove(_entries.keys.first);
+    return request;
+  }
+
+  void retain(Set<PhotoKey> visible) {
+    _entries.removeWhere((key, _) => !visible.contains(key));
+  }
+}
+
 class Photo extends StatefulWidget {
   final String uri;
+  final int version;
+  final ThumbnailCache cache;
   final bool large;
-  const Photo(this.uri, {super.key, this.large = false});
+  const Photo(
+    this.uri, {
+    super.key,
+    required this.cache,
+    this.version = 0,
+    this.large = false,
+  });
   @override
   State<Photo> createState() => _PhotoState();
 }
 
 class _PhotoState extends State<Photo> {
-  late final future = channel.invokeMethod<Uint8List>('image', {
-    'id': widget.uri,
-    'size': widget.large ? 2400 : 720,
-  });
+  late Future<Uint8List?> future = load();
+
+  Future<Uint8List?> load() => widget.large
+      ? channel.invokeMethod<Uint8List>('image', {
+          'id': widget.uri,
+          'size': 2400,
+        })
+      : widget.cache.get((widget.uri, widget.version));
+
+  @override
+  void didUpdateWidget(covariant Photo oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.uri != widget.uri ||
+        oldWidget.version != widget.version ||
+        oldWidget.large != widget.large ||
+        oldWidget.cache != widget.cache) {
+      future = load();
+    }
+  }
+
+  Widget placeholder(BuildContext context, {bool failed = false}) => ColoredBox(
+    color: MargenPalette.of(context).tint,
+    child: failed
+        ? Center(
+            child: Icon(
+              Icons.broken_image_outlined,
+              color: MargenPalette.of(context).secondary,
+            ),
+          )
+        : null,
+  );
+
   @override
   Widget build(BuildContext context) => FutureBuilder<Uint8List?>(
+    key: ValueKey((widget.uri, widget.version, widget.large)),
     future: future,
-    builder: (c, s) => s.hasData
+    builder: (c, s) => s.hasData && s.connectionState == ConnectionState.done
         ? Image.memory(
             s.data!,
             fit: widget.large ? BoxFit.contain : BoxFit.cover,
+            errorBuilder: (_, _, _) => placeholder(c, failed: true),
           )
-        : ColoredBox(
-            color: MargenPalette.of(c).tint,
-            child: s.connectionState == ConnectionState.done
-                ? Icon(
-                    Icons.broken_image_outlined,
-                    color: MargenPalette.of(c).secondary,
-                  )
-                : null,
-          ),
+        : placeholder(c, failed: s.connectionState == ConnectionState.done),
   );
 }
