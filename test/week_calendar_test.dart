@@ -346,6 +346,114 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+  testWidgets(
+    'bulk delete confirms, preserves subjects, and clears all periods',
+    (tester) async {
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      final initial = [
+        {
+          'day': 1,
+          'name': 'Mate',
+          'start': 480,
+          'end': 540,
+          'fromDate': '2026-08-10',
+          'toDate': '2026-09-11',
+        },
+        {
+          'day': 2,
+          'name': 'Mate',
+          'start': 480,
+          'end': 540,
+          'fromDate': '2026-09-21',
+          'toDate': '2026-12-04',
+        },
+        {'day': 3, 'name': 'Física', 'start': 480, 'end': 540},
+      ];
+      final writes = <Map>[];
+      final scans = <Map>[];
+      final tags = <Object?>[];
+      var fail = false;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method == 'settings') {
+          return jsonEncode({
+            'names': ['Mate', 'Física'],
+            'slots': initial,
+          });
+        }
+        if (call.method == 'save') {
+          if (fail) throw StateError('write failed');
+          writes.add(jsonDecode(call.arguments as String));
+          return null;
+        }
+        if (call.method == 'tag') tags.add(call.arguments);
+        if (call.method == 'scan') scans.add(Map.from(call.arguments as Map));
+        return {'access': 2, 'items': [], 'errors': 0, 'remaining': 0};
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      await tester.binding.setSurfaceSize(const Size(360, 720));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(
+        MaterialApp(theme: margenTheme(), home: const Album()),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Horario'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Editar'));
+      await tester.pumpAndSettle();
+
+      Future<void> choose(String name) async {
+        await tester.tap(find.text('Borrar clases'));
+        await tester.pumpAndSettle();
+        final option = find.widgetWithText(ListTile, name);
+        await tester.ensureVisible(option);
+        await tester.tap(option);
+        await tester.pumpAndSettle();
+      }
+
+      await choose('Mate');
+      await tester.tap(find.text('Cancelar'));
+      await tester.pumpAndSettle();
+      expect(writes, isEmpty);
+
+      fail = true;
+      await choose('Mate');
+      await tester.tap(find.text('Borrar'));
+      await tester.pumpAndSettle();
+      expect(writes, isEmpty);
+      expect(
+        find.text('No se pudieron borrar los horarios. Inténtalo de nuevo.'),
+        findsOneWidget,
+      );
+      fail = false;
+
+      await choose('Mate');
+      await tester.tap(find.text('Borrar'));
+      await tester.pumpAndSettle();
+      expect(writes.single['names'], ['Mate', 'Física']);
+      expect(writes.single['slots'], [initial.last]);
+      expect(scans.last['slots'], [initial.last]);
+
+      await choose('Todas las clases');
+      await tester.tap(find.text('Borrar'));
+      await tester.pumpAndSettle();
+      expect(writes.last['names'], ['Mate', 'Física']);
+      expect(writes.last['slots'], isEmpty);
+      expect(scans.last['slots'], isEmpty);
+      expect(writes.length, 2);
+      expect(tags, isEmpty);
+      expect(
+        tester
+            .widget<TextButton>(
+              find.widgetWithText(TextButton, 'Borrar clases'),
+            )
+            .onPressed,
+        isNull,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets('manual class may have an explicit start and end date', (
     tester,
   ) async {

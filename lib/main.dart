@@ -813,6 +813,99 @@ class _AlbumState extends State<Album> with WidgetsBindingObserver {
     if (date != null && mounted) setState(() => calendarWeek = mondayOf(date));
   }
 
+  Future<void> deleteScheduleClasses() async {
+    if (slots.isEmpty || movingClass || importingSchedule) return;
+    final counts = <String, int>{};
+    for (final slot in slots) {
+      final name = slot['name'] as String;
+      counts[name] = (counts[name] ?? 0) + 1;
+    }
+    final selected = await sheet<String>(
+      (_) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          title('Borrar clases', 26),
+          const SizedBox(height: 8),
+          note(
+            'Elige qué horarios quitar de todos los periodos. Las materias y fotos originales se conservan.',
+          ),
+          const SizedBox(height: 16),
+          for (final entry in counts.entries) ...[
+            scheduleOption(
+              Icons.event_busy_outlined,
+              entry.key,
+              '${entry.value} ${entry.value == 1 ? 'horario' : 'horarios'}',
+              () => Navigator.pop(context, entry.key),
+            ),
+            const SizedBox(height: 8),
+          ],
+          scheduleOption(
+            Icons.delete_sweep_outlined,
+            'Todas las clases',
+            '${slots.length} horarios de todas las materias',
+            () => Navigator.pop(context, '!'),
+          ),
+        ],
+      ),
+    );
+    if (selected == null || !mounted) return;
+    final all = selected == '!';
+    final updated = all
+        ? <Slot>[]
+        : slots.where((slot) => slot['name'] != selected).toList();
+    final count = slots.length - updated.length;
+    if (count == 0) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(
+          all ? '¿Borrar todas las clases?' : '¿Borrar horarios de $selected?',
+        ),
+        content: Text(
+          'Se quitarán $count ${count == 1 ? 'horario' : 'horarios'} de todos los periodos. Las materias y fotos originales no se borran. Los apuntes automáticos se ajustarán al horario restante.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancelar'),
+          ),
+          TextButton(
+            style: TextButton.styleFrom(
+              foregroundColor: Theme.of(ctx).colorScheme.error,
+            ),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Borrar'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    try {
+      await channel.invokeMethod('save', settingsJson(names, updated));
+      if (!mounted) return;
+      setState(() => slots = updated);
+      unawaited(sync());
+      touchFeedback(confirm: true);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            '$count ${count == 1 ? 'horario eliminado' : 'horarios eliminados'}',
+          ),
+        ),
+      );
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'No se pudieron borrar los horarios. Inténtalo de nuevo.',
+            ),
+          ),
+        );
+      }
+    }
+  }
+
   Widget calendarPage() => Padding(
     padding: const EdgeInsets.fromLTRB(14, 12, 12, 0),
     child: Column(
@@ -892,7 +985,22 @@ class _AlbumState extends State<Album> with WidgetsBindingObserver {
               color: palette.tint,
               borderRadius: BorderRadius.circular(10),
             ),
-            child: note('Arrastra para mover. Toca para editar.'),
+            child: Row(
+              children: [
+                Expanded(child: note('Arrastra o toca para editar.')),
+                TextButton.icon(
+                  onPressed: slots.isEmpty || movingClass || importingSchedule
+                      ? null
+                      : deleteScheduleClasses,
+                  icon: const Icon(Icons.delete_outline_rounded, size: 19),
+                  label: const Text('Borrar clases'),
+                  style: TextButton.styleFrom(
+                    foregroundColor: Theme.of(context).colorScheme.error,
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                  ),
+                ),
+              ],
+            ),
           ),
           const SizedBox(height: 9),
         ],

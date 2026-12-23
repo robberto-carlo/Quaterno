@@ -15,7 +15,7 @@ Quaterno es una aplicación Android para estudiantes que organiza las fotografí
 1. Otorga acceso a las fotos que quieras organizar. Android 14 o posterior permite limitar la selección.
 2. Crea las materias y sus horarios o importa el PDF desde **Horario > Agregar > Importar horario del Tec**.
 3. Toma fotos con la cámara habitual y vuelve a Quaterno. Puedes revisar o corregir su clasificación.
-4. Explora las materias, consulta las fotos y navega por las semanas del horario.
+4. Explora las materias, consulta las fotos y navega por las semanas del horario. Desde Horario > Editar > Borrar clases puedes quitar los horarios de una materia o de todas, sin borrar fotos originales.
 
 ## Tecnología y privacidad
 
