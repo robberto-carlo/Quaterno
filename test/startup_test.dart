@@ -50,7 +50,8 @@ void main() {
     );
     expect(tester.widget<Opacity>(reveal).opacity, 0);
     await tester.pump(const Duration(milliseconds: 250));
-    expect(tester.getSize(mark).width, before);
+    // Android already displays the static mark: Flutter starts moving promptly.
+    expect(tester.getSize(mark).width, lessThan(before));
     expect(tester.widget<Opacity>(reveal).opacity, 0);
     await tester.pump(const Duration(milliseconds: 800));
     expect(tester.getSize(mark).width, lessThan(before));
@@ -79,8 +80,9 @@ void main() {
     expect(tester.widget<Opacity>(reveal).opacity, 0);
     ready.complete();
     await tester.pump();
+    await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
-    expect(tester.getSize(mark).width, original);
+    expect(tester.getSize(mark).width, lessThan(original));
     await tester.pump(const Duration(milliseconds: 1000));
     expect(tester.getSize(mark).width, lessThan(original));
     expect(tester.widget<Opacity>(reveal).opacity, greaterThan(0));

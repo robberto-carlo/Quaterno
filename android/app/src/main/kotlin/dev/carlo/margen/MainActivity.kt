@@ -7,6 +7,7 @@ import android.os.ParcelFileDescriptor
 import java.io.File
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.provider.MediaStore
 import com.google.android.gms.tasks.Tasks
 import com.google.mlkit.vision.common.InputImage
@@ -36,6 +37,12 @@ class MainActivity : FlutterActivity() {
         Build.VERSION.SDK_INT>=34 && checkSelfPermission(some)==0 -> 1
         else -> 0
     }
+    override fun onCreate(savedInstanceState:Bundle?) {
+        super.onCreate(savedInstanceState)
+        // Flutter draws the same mark on its first frame; avoid fading between identical logos.
+        if(Build.VERSION.SDK_INT>=31) splashScreen.setOnExitAnimationListener { it.remove() }
+    }
+
     override fun configureFlutterEngine(engine:FlutterEngine) {
         super.configureFlutterEngine(engine)
         MethodChannel(engine.dartExecutor.binaryMessenger,"margen").setMethodCallHandler { call,r ->

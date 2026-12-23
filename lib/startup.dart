@@ -19,7 +19,7 @@ class _QuaternoStartupState extends State<QuaternoStartup>
   late final AnimationController _motion =
       AnimationController(
         vsync: this,
-        duration: const Duration(milliseconds: 2000),
+        duration: const Duration(milliseconds: 1500),
         value: 0,
       )..addStatusListener((status) {
         if (status == AnimationStatus.completed && !notified) {
@@ -82,9 +82,7 @@ class _QuaternoStartupState extends State<QuaternoStartup>
                 builder: (context, _) {
                   final t = reduced
                       ? 1.0
-                      : Curves.easeInOutCubic.transform(
-                          ((_motion.value - .25) / .75).clamp(0.0, 1.0),
-                        );
+                      : Curves.easeInOutCubic.transform(_motion.value);
                   final reveal = ((t - .12) / .88).clamp(0.0, 1.0);
                   // The native 288dp vector scales its artwork to 68%.
                   const initialSize = 288 * .68;
