@@ -841,7 +841,7 @@ class _AlbumState extends State<Album> with WidgetsBindingObserver {
         ),
         note(weeklyScheduleSummary(visibleWeekSlots)),
         const SizedBox(height: 9),
-        if (editingSchedule)
+        if (editingSchedule) ...[
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
             decoration: BoxDecoration(
@@ -849,10 +849,9 @@ class _AlbumState extends State<Album> with WidgetsBindingObserver {
               borderRadius: BorderRadius.circular(10),
             ),
             child: note('Arrastra para mover. Toca para editar.'),
-          )
-        else
-          note('Desliza para ver días y horas. Toca para agregar.'),
-        const SizedBox(height: 9),
+          ),
+          const SizedBox(height: 9),
+        ],
         Expanded(
           child: WeekCalendar(
             key: ValueKey(dateKey(calendarWeek)),
@@ -941,6 +940,21 @@ class _AlbumState extends State<Album> with WidgetsBindingObserver {
     String to = hour(
       old?['end'] ?? ((minute ?? 480) + 60).clamp(0, 1440).toInt(),
     );
+    String? fromDate = old?['fromDate'] as String?;
+    String? toDate = old?['toDate'] as String?;
+    Slot candidate(int start, int end) => {
+      ...({...?old}
+        ..remove('fromDate')
+        ..remove('toDate')),
+      'day': weekday,
+      'name': name,
+      'start': start,
+      'end': end,
+      'fromDate': ?fromDate,
+      'toDate': ?toDate,
+    };
+    bool getBadDates() =>
+        fromDate != null && toDate != null && fromDate!.compareTo(toDate!) > 0;
     final result = await sheet<int>(
       (update) => Builder(
         builder: (formContext) {
@@ -952,19 +966,17 @@ class _AlbumState extends State<Album> with WidgetsBindingObserver {
               slots.any(
                 (s) =>
                     !identical(s, old) &&
-                    slotsOverlap(s, {
-                      ...?old,
-                      'day': weekday,
-                      'start': start,
-                      'end': end,
-                    }),
+                    slotsOverlap(s, candidate(start, end)),
               );
-          final outsidePeriod =
-              old != null && !slotOccursInRange({...old, 'day': weekday});
+          final outsidePeriod = !slotOccursInRange(
+            candidate(start ?? 0, end ?? 1),
+          );
           final error = start == null || end == null
               ? 'Escribe una hora válida, por ejemplo 08:30.'
               : end <= start
               ? 'La clase debe terminar después de empezar.'
+              : getBadDates()
+              ? 'La fecha de fin debe ser igual o posterior al inicio.'
               : outsidePeriod
               ? 'Ese día no está dentro de las fechas de esta clase.'
               : clash
@@ -1017,6 +1029,45 @@ class _AlbumState extends State<Album> with WidgetsBindingObserver {
               });
             }
           }
+
+          Future<void> pickValidity(bool isStart) async {
+            final initial = (isStart ? fromDate : toDate);
+            final suggested = initial == null
+                ? DateTime(
+                    calendarWeek.year,
+                    calendarWeek.month,
+                    calendarWeek.day + weekday - 1,
+                  )
+                : DateTime.parse(initial);
+            final selected = await showDatePicker(
+              context: formContext,
+              initialDate: suggested,
+              firstDate: DateTime(1900),
+              lastDate: DateTime(2200, 12, 31),
+              helpText: isStart ? 'Fecha de inicio' : 'Fecha de fin',
+              cancelText: 'Cancelar',
+              confirmText: 'Elegir fecha',
+            );
+            if (selected != null && formContext.mounted) {
+              update(() {
+                if (isStart) {
+                  fromDate = dateKey(selected);
+                } else {
+                  toDate = dateKey(selected);
+                }
+              });
+            }
+          }
+
+          String formatValidity(String? date) {
+            if (date == null) return 'Sin límite';
+            final value = DateTime.parse(date);
+            return '${value.day.toString().padLeft(2, '0')}/${value.month.toString().padLeft(2, '0')}/${value.year}';
+          }
+
+          final validityLabel = fromDate == null && toDate == null
+              ? 'Siempre'
+              : '${formatValidity(fromDate)} – ${formatValidity(toDate)}';
 
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1081,9 +1132,7 @@ class _AlbumState extends State<Album> with WidgetsBindingObserver {
               ),
               const SizedBox(height: 18),
               Text(
-                old?['fromDate'] == null && old?['toDate'] == null
-                    ? 'Se repite cada semana'
-                    : 'Vigencia: ${old?['fromDate'] ?? 'sin fecha inicial'} a ${old?['toDate'] ?? 'sin fecha final'}',
+                'Se repite cada semana',
                 style: TextStyle(
                   color: muted,
                   fontWeight: FontWeight.w600,
@@ -1137,6 +1186,53 @@ class _AlbumState extends State<Album> with WidgetsBindingObserver {
                   ],
                 ),
               ),
+              const SizedBox(height: 12),
+              Material(
+                color: palette.background,
+                borderRadius: BorderRadius.circular(16),
+                child: ExpansionTile(
+                  key: const ValueKey('class-validity'),
+                  leading: Icon(Icons.date_range_outlined, color: blue),
+                  title: Text(
+                    'Vigencia',
+                    style: TextStyle(color: ink, fontWeight: FontWeight.w700),
+                  ),
+                  subtitle: note(validityLabel),
+                  children: [
+                    scheduleRow(
+                      Icons.calendar_today_outlined,
+                      'Fecha de inicio',
+                      formatValidity(fromDate),
+                      () => pickValidity(true),
+                      key: const ValueKey('class-from-date'),
+                    ),
+                    Divider(height: 1, indent: 48, color: line),
+                    scheduleRow(
+                      Icons.event_available_outlined,
+                      'Fecha de fin',
+                      formatValidity(toDate),
+                      () => pickValidity(false),
+                      key: const ValueKey('class-to-date'),
+                    ),
+                    if (fromDate != null || toDate != null)
+                      Wrap(
+                        alignment: WrapAlignment.center,
+                        children: [
+                          if (fromDate != null)
+                            TextButton(
+                              onPressed: () => update(() => fromDate = null),
+                              child: const Text('Quitar inicio'),
+                            ),
+                          if (toDate != null)
+                            TextButton(
+                              onPressed: () => update(() => toDate = null),
+                              child: const Text('Quitar fin'),
+                            ),
+                        ],
+                      ),
+                  ],
+                ),
+              ),
               if (start != null && end != null && end > start) ...[
                 const SizedBox(height: 10),
                 Text(
@@ -1182,25 +1278,15 @@ class _AlbumState extends State<Album> with WidgetsBindingObserver {
           start == null ||
           end == null ||
           end <= start ||
-          updated.any(
-            (s) => slotsOverlap(s, {
-              ...?old,
-              'day': weekday,
-              'start': start,
-              'end': end,
-            }),
-          )) {
+          getBadDates()) {
         return;
       }
-      final candidate = {
-        ...?old,
-        'day': weekday,
-        'name': name,
-        'start': start,
-        'end': end,
-      };
-      if (!slotOccursInRange(candidate)) return;
-      updated.add(candidate);
+      final slot = candidate(start, end);
+      if (!slotOccursInRange(slot) ||
+          updated.any((s) => slotsOverlap(s, slot))) {
+        return;
+      }
+      updated.add(slot);
     }
     updated.sort((a, b) => (a['start'] as int).compareTo(b['start'] as int));
     try {

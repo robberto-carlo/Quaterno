@@ -346,4 +346,56 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+  testWidgets('manual class may have an explicit start and end date', (
+    tester,
+  ) async {
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    Map? saved;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'settings') return '{"names":["Manual"],"slots":[]}';
+      if (call.method == 'save') {
+        saved = jsonDecode(call.arguments as String);
+        return null;
+      }
+      return {'access': 2, 'items': [], 'errors': 0, 'remaining': 0};
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    await tester.binding.setSurfaceSize(const Size(390, 850));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(const MaterialApp(home: Album()));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Horario'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Agregar'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Crear clase manual'));
+    await tester.pumpAndSettle();
+    expect(find.text('Siempre'), findsOneWidget);
+    await tester.ensureVisible(find.byKey(const ValueKey('class-validity')));
+    await tester.tap(find.byKey(const ValueKey('class-validity')));
+    await tester.pumpAndSettle();
+    Future<void> pick(String key, String input) async {
+      await tester.ensureVisible(find.byKey(ValueKey(key)));
+      await tester.tap(find.byKey(ValueKey(key)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Switch to input'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextFormField).last, input);
+      await tester.tap(find.text('Elegir fecha'));
+      await tester.pumpAndSettle();
+    }
+
+    await pick('class-from-date', '08/10/2026');
+    await pick('class-to-date', '09/13/2026');
+    await tester.ensureVisible(find.text('Guardar clase'));
+    await tester.tap(find.text('Guardar clase'));
+    await tester.pumpAndSettle();
+    final slot = Map<String, dynamic>.from((saved!['slots'] as List).single);
+    expect(slot['fromDate'], '2026-08-10');
+    expect(slot['toDate'], '2026-09-13');
+    final weekday = slot['day'] as int;
+    expect(activeOn(slot, DateTime(2026, 8, 10 + weekday - 1)), true);
+    expect(activeOn(slot, DateTime(2026, 9, 14 + weekday - 1)), false);
+  });
 }
