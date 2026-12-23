@@ -518,7 +518,7 @@ class _WeekCalendarState extends State<WeekCalendar> {
                                           _NowLine.height / 2,
                                       width: columnWidth,
                                       height: _NowLine.height,
-                                      child: _NowLine(palette.text),
+                                      child: _NowLine(palette.accent),
                                     ),
                                 ],
                               ),

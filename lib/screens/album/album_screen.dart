@@ -286,8 +286,11 @@ abstract class _AlbumScreenBase extends State<AlbumScreen>
     ),
   );
 
-  void showMessage(String text) =>
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+  void showMessage(
+    String text, {
+    NoticeKind kind = NoticeKind.success,
+    VoidCallback? onUndo,
+  }) => showTopNotice(context, text, kind: kind, onUndo: onUndo);
 
   /// Asks before doing something that loses data.
   Future<bool> confirmDestructive({

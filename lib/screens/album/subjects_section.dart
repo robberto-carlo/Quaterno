@@ -153,7 +153,10 @@ mixin _Subjects on _Folders {
         });
       } catch (_) {
         if (mounted) {
-          showMessage('No se pudo crear la materia. Inténtalo de nuevo.');
+          showMessage(
+            'No se pudo crear la materia. Inténtalo de nuevo.',
+            kind: NoticeKind.error,
+          );
         }
         return null;
       }
@@ -207,7 +210,10 @@ mixin _Subjects on _Folders {
         await sync();
       } catch (_) {
         if (mounted) {
-          showMessage('No se pudo editar la materia. Inténtalo de nuevo.');
+          showMessage(
+            'No se pudo editar la materia. Inténtalo de nuevo.',
+            kind: NoticeKind.error,
+          );
         }
         return null;
       }

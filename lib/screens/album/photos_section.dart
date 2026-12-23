@@ -542,9 +542,9 @@ mixin _Photos on _AlbumScreenBase {
     }
     if (done.isEmpty) {
       if (mounted) {
-        showTopNotice(
-          context,
+        showMessage(
           'No se pudo guardar el cambio. Inténtalo de nuevo.',
+          kind: NoticeKind.error,
         );
       }
       return false;
@@ -558,8 +558,7 @@ mixin _Photos on _AlbumScreenBase {
     ]);
     if (!mounted) return true;
     final count = done.length;
-    showTopNotice(
-      context,
+    showMessage(
       count < photos.length
           ? 'Solo se guardaron $count de ${photos.length}. Intenta con las demás.'
           : hidden
@@ -567,6 +566,7 @@ mixin _Photos on _AlbumScreenBase {
                 ? 'Oculta de Quaterno. Original intacto.'
                 : '$count fotos ocultas. Originales intactos.'
           : '${count == 1 ? 'Guardado' : '$count fotos guardadas'}${where.length == 1 ? ' en ${subjectLabel(where.single)}' : ''}',
+      kind: count < photos.length ? NoticeKind.warning : NoticeKind.success,
       onUndo: () async {
         final undone = <Map>[];
         try {
@@ -580,7 +580,10 @@ mixin _Photos on _AlbumScreenBase {
           onUndo?.call();
         } catch (_) {
           if (mounted) {
-            showTopNotice(context, 'No se pudo deshacer. Inténtalo de nuevo.');
+            showMessage(
+              'No se pudo deshacer. Inténtalo de nuevo.',
+              kind: NoticeKind.error,
+            );
           }
         }
         if (undone.isNotEmpty) replacePhotos(undone, undone);

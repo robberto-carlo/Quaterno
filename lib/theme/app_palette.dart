@@ -2,9 +2,8 @@ import 'package:flutter/material.dart';
 
 /// Every color that depends on the theme.
 class AppPalette {
-  /// Fixed colors of the brand, the same in both themes.
+  /// Fixed color of the brand, the same in both themes.
   static const brand = Color(0xff4b55c8);
-  static const mint = Color(0xffd9f3e9);
 
   final bool dark;
   const AppPalette(this.dark);
@@ -19,6 +18,7 @@ class AppPalette {
   Color get accent => dark ? const Color(0xffb5a5ff) : const Color(0xff5149b9);
   Color get border => dark ? const Color(0xff343b4f) : const Color(0xffc4bdca);
   Color get tint => dark ? const Color(0xff32344d) : const Color(0xffe7e2f9);
+  Color get success => dark ? const Color(0xff8fe0c0) : const Color(0xff1f7a5c);
   Color get danger => dark ? const Color(0xffff8388) : const Color(0xffb42a37);
 
   /// Solid red that keeps white text readable in both themes.

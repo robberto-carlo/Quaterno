@@ -25,17 +25,16 @@ mixin _Folders on _AlbumScreenBase {
     try {
       await apply(newFolders, newSlots);
       if (!mounted) return;
-      showTopNotice(
-        context,
+      showMessage(
         message,
         onUndo: () async {
           try {
             await apply(before.folders, before.slots);
           } catch (_) {
             if (mounted) {
-              showTopNotice(
-                context,
+              showMessage(
                 'No se pudo deshacer. Inténtalo de nuevo.',
+                kind: NoticeKind.error,
               );
             }
           }
@@ -43,9 +42,9 @@ mixin _Folders on _AlbumScreenBase {
       );
     } catch (_) {
       if (mounted) {
-        showTopNotice(
-          context,
+        showMessage(
           'No se pudo guardar el cambio. Inténtalo de nuevo.',
+          kind: NoticeKind.error,
         );
       }
     }
@@ -300,7 +299,10 @@ mixin _Folders on _AlbumScreenBase {
   Future<void> deleteSubjects(Set<String> gone, {String? folder}) async {
     if (isScanning) {
       // Photos still loading would be left out.
-      showTopNotice(context, 'Espera a que terminen de cargar tus fotos.');
+      showMessage(
+        'Espera a que terminen de cargar tus fotos.',
+        kind: NoticeKind.warning,
+      );
       return;
     }
     final photos = items
@@ -367,8 +369,7 @@ mixin _Folders on _AlbumScreenBase {
             ids.contains(p['id']) ? {...p, 'fixed': true, 'tag': ''} : p,
         ];
       });
-      showTopNotice(
-        context,
+      showMessage(
         folder != null
             ? 'Carpeta $folder y sus materias borradas'
             : 'Materia borrada: $what',
@@ -376,7 +377,10 @@ mixin _Folders on _AlbumScreenBase {
       unawaited(sync());
     } catch (_) {
       if (mounted) {
-        showTopNotice(context, 'No se pudo borrar. Inténtalo de nuevo.');
+        showMessage(
+          'No se pudo borrar. Inténtalo de nuevo.',
+          kind: NoticeKind.error,
+        );
       }
     }
   }

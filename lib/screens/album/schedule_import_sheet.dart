@@ -177,7 +177,10 @@ mixin _ScheduleImport on _AlbumScreenBase {
         );
       } catch (_) {
         if (mounted) {
-          showMessage('No se pudo guardar el horario. Inténtalo de nuevo.');
+          showMessage(
+            'No se pudo guardar el horario. Inténtalo de nuevo.',
+            kind: NoticeKind.error,
+          );
         }
         return;
       }
@@ -199,7 +202,8 @@ mixin _ScheduleImport on _AlbumScreenBase {
     } catch (_) {
       if (!mounted) return;
       showMessage(
-        'No se pudo reconocer el horario. Selecciona el PDF de IRIS o MiTec y comprueba que tenga texto.',
+        'No se reconoció el horario. Elige el PDF de IRIS o MiTec.',
+        kind: NoticeKind.error,
       );
     } finally {
       if (mounted) setState(() => importingSchedule = false);

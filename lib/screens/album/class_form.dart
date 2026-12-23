@@ -504,7 +504,10 @@ mixin _ClassForm on _Subjects {
       }
     } catch (_) {
       if (mounted) {
-        showMessage('No se pudo guardar el horario. Inténtalo de nuevo.');
+        showMessage(
+          'No se pudo guardar el horario. Inténtalo de nuevo.',
+          kind: NoticeKind.error,
+        );
       }
     }
   }

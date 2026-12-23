@@ -51,9 +51,5 @@ ThemeData buildAppTheme({bool dark = false}) {
       ),
     ),
     datePickerTheme: DatePickerThemeData(backgroundColor: p.surface),
-    snackBarTheme: SnackBarThemeData(
-      behavior: SnackBarBehavior.floating,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-    ),
   );
 }

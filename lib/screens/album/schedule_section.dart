@@ -76,7 +76,10 @@ mixin _SchedulePage on _ClassForm, _ScheduleImport {
     if (!editingSchedule || movingClass || !slots.contains(old)) return;
     final updated = moveSession(old, day, start, slots);
     if (updated == null) {
-      showMessage('Ese día queda fuera de las fechas de esta clase.');
+      showMessage(
+        'Ese día queda fuera de las fechas de esta clase.',
+        kind: NoticeKind.warning,
+      );
       return;
     }
     final moved = movedSlot(old, day, start)!;
@@ -97,20 +100,16 @@ mixin _SchedulePage on _ClassForm, _ScheduleImport {
       unawaited(sync());
       touchFeedback(confirm: true);
       if (clashes.isNotEmpty) {
-        ScaffoldMessenger.of(context)
-          ..hideCurrentSnackBar()
-          ..showSnackBar(
-            SnackBar(
-              content: Text(
-                'Se empalma con ${clashes.join(', ')}. Las fotos de esa hora quedarán en Sin materia.',
-              ),
-            ),
-          );
+        showMessage(
+          'Se empalma con ${clashes.join(', ')}. Esas fotos irán a Sin materia.',
+          kind: NoticeKind.warning,
+        );
       }
     } catch (_) {
       if (mounted) {
         showMessage(
-          'No se pudo guardar el cambio. La clase sigue en su posición anterior.',
+          'No se guardó. La clase sigue donde estaba.',
+          kind: NoticeKind.error,
         );
       }
     } finally {
@@ -347,7 +346,10 @@ mixin _SchedulePage on _ClassForm, _ScheduleImport {
       );
     } catch (_) {
       if (mounted) {
-        showMessage('No se pudieron borrar los horarios. Inténtalo de nuevo.');
+        showMessage(
+          'No se pudieron borrar los horarios. Inténtalo de nuevo.',
+          kind: NoticeKind.error,
+        );
       }
     }
   }
@@ -376,7 +378,8 @@ mixin _SchedulePage on _ClassForm, _ScheduleImport {
       } catch (_) {
         if (mounted) {
           showMessage(
-            'No se pudieron descartar los cambios. Inténtalo de nuevo.',
+            'No se pudo cancelar. Inténtalo de nuevo.',
+            kind: NoticeKind.error,
           );
         }
         return;
