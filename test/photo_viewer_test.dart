@@ -67,7 +67,25 @@ void main() {
       await tester.drag(viewer, const Offset(190, 0));
       await tester.pumpAndSettle();
       expect(find.text('1 de 3'), findsOneWidget);
-      await tester.tap(find.byTooltip('Foto siguiente'));
+      final bounds = tester.getRect(viewer);
+      await tester.tapAt(
+        Offset(bounds.left + bounds.width * .75, bounds.center.dy),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('2 de 3'), findsOneWidget);
+      await tester.tapAt(
+        Offset(bounds.left + bounds.width * .75, bounds.center.dy),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('3 de 3'), findsOneWidget);
+      await tester.tapAt(
+        Offset(bounds.left + bounds.width * .75, bounds.center.dy),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('3 de 3'), findsOneWidget);
+      await tester.tapAt(
+        Offset(bounds.left + bounds.width * .25, bounds.center.dy),
+      );
       await tester.pumpAndSettle();
       expect(find.text('2 de 3'), findsOneWidget);
 
@@ -132,6 +150,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(changes, 0);
     await tester.drag(viewer, const Offset(-160, 0));
+    await tester.pumpAndSettle();
+    expect(changes, 0);
+    final bounds = tester.getRect(viewer);
+    await tester.tapAt(
+      Offset(bounds.left + bounds.width * .75, bounds.center.dy),
+    );
     await tester.pumpAndSettle();
     expect(changes, 0);
   });
