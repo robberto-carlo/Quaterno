@@ -1425,16 +1425,135 @@ class _AlbumState extends State<Album> with WidgetsBindingObserver {
 
   Future<void> picture(Map p) async {
     final reviewing = p['state'] == 1;
-    final candidates = reviewing
-        ? items.where((item) => item['state'] == 1).toList()
-        : <Map>[p];
+    final sourceSubject = view;
+    final candidates = items.where((item) {
+      if (reviewing) return item['state'] == 1;
+      return item['state'] == 2 &&
+          (sourceSubject == null || subject(item) == sourceSubject);
+    }).toList();
+    if (!candidates.any((item) => item['id'] == p['id'])) candidates.add(p);
     Map shown = p;
+    bool saving = false;
     final tag = await Navigator.of(context).push<String>(
       MaterialPageRoute(
         builder: (ctx) => StatefulBuilder(
           builder: (context, update) {
             final suggested = subject(shown);
             final colors = subjectColors(suggested);
+            final current = candidates.indexWhere(
+              (item) => item['id'] == shown['id'],
+            );
+            void select(int index) {
+              if (saving ||
+                  index < 0 ||
+                  index >= candidates.length ||
+                  index == current) {
+                return;
+              }
+              touchFeedback();
+              update(() => shown = candidates[index]);
+            }
+
+            final stackedHeader =
+                MediaQuery.sizeOf(context).width < 350 ||
+                MediaQuery.textScalerOf(context).scale(16) > 22;
+
+            Widget navigationControls() => Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (candidates.length > 1)
+                  IconButton(
+                    tooltip: 'Foto anterior',
+                    onPressed: current > 0 && !saving
+                        ? () => select(current - 1)
+                        : null,
+                    icon: const Icon(Icons.chevron_left_rounded),
+                    color: Colors.white,
+                    disabledColor: Colors.white38,
+                  ),
+                Text(
+                  '${current + 1} de ${candidates.length}',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                if (candidates.length > 1)
+                  IconButton(
+                    tooltip: 'Foto siguiente',
+                    onPressed: current < candidates.length - 1 && !saving
+                        ? () => select(current + 1)
+                        : null,
+                    icon: const Icon(Icons.chevron_right_rounded),
+                    color: Colors.white,
+                    disabledColor: Colors.white38,
+                  ),
+              ],
+            );
+
+            Future<void> applyInViewer(String value) async {
+              if (saving) return;
+              final previous = shown;
+              final position = candidates.indexWhere(
+                (item) => item['id'] == previous['id'],
+              );
+              ScaffoldMessenger.of(context).hideCurrentSnackBar();
+              update(() => saving = true);
+              final saved = await persistPhotoTag(
+                previous,
+                value,
+                onUndo: () {
+                  if (!ctx.mounted || !context.mounted) return;
+                  update(() {
+                    final index = candidates.indexWhere(
+                      (item) => item['id'] == previous['id'],
+                    );
+                    if (index >= 0) {
+                      candidates[index] = previous;
+                    } else {
+                      candidates.insert(
+                        position.clamp(0, candidates.length),
+                        previous,
+                      );
+                    }
+                    if (shown['id'] == previous['id']) shown = previous;
+                  });
+                },
+              );
+              if (!ctx.mounted || !context.mounted) return;
+              if (!saved) {
+                update(() => saving = false);
+                return;
+              }
+              final editedIndex = candidates.indexWhere(
+                (item) => item['id'] == previous['id'],
+              );
+              if (editedIndex < 0) {
+                update(() => saving = false);
+                return;
+              }
+              final exitsGallery =
+                  value == '!' ||
+                  (sourceSubject != null && sourceSubject != value);
+              if (exitsGallery && candidates.length == 1) {
+                Navigator.pop(ctx);
+                return;
+              }
+              update(() {
+                saving = false;
+                if (exitsGallery) {
+                  candidates.removeAt(editedIndex);
+                  shown =
+                      candidates[editedIndex.clamp(0, candidates.length - 1)];
+                } else {
+                  final changed = {...previous, 'fixed': true, 'tag': value};
+                  candidates[editedIndex] = changed;
+                  shown = changed;
+                }
+              });
+            }
+
             return AnnotatedRegion<SystemUiOverlayStyle>(
               value: const SystemUiOverlayStyle(
                 statusBarColor: Colors.transparent,
@@ -1469,6 +1588,8 @@ class _AlbumState extends State<Album> with WidgetsBindingObserver {
                                       reviewing
                                           ? 'Confirmar foto'
                                           : 'Apunte original',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
                                       style: const TextStyle(
                                         color: Colors.white,
                                         fontWeight: FontWeight.w700,
@@ -1479,6 +1600,8 @@ class _AlbumState extends State<Album> with WidgetsBindingObserver {
                                       shown['time'] == 0
                                           ? 'Sin fecha'
                                           : day(date(shown)),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
                                       style: const TextStyle(
                                         color: Color(0xffd6dcf0),
                                         fontSize: 12,
@@ -1487,27 +1610,29 @@ class _AlbumState extends State<Album> with WidgetsBindingObserver {
                                   ],
                                 ),
                               ),
-                              if (reviewing)
-                                Text(
-                                  '${candidates.indexWhere((item) => item['id'] == shown['id']) + 1} de ${candidates.length}',
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
+                              if (!stackedHeader &&
+                                  (reviewing || candidates.length > 1))
+                                navigationControls(),
                             ],
                           ),
                         ),
+                        if (stackedHeader &&
+                            (reviewing || candidates.length > 1))
+                          navigationControls(),
                         Expanded(
                           child: Padding(
                             padding: const EdgeInsets.symmetric(
                               horizontal: 8,
                               vertical: 4,
                             ),
-                            child: InteractiveViewer(
+                            child: SwipePhoto(
                               key: ValueKey(shown['id']),
-                              maxScale: 5,
+                              onPrevious: current > 0 && !saving
+                                  ? () => select(current - 1)
+                                  : null,
+                              onNext: current < candidates.length - 1 && !saving
+                                  ? () => select(current + 1)
+                                  : null,
                               child: Center(child: photo(shown, large: true)),
                             ),
                           ),
@@ -1534,10 +1659,7 @@ class _AlbumState extends State<Album> with WidgetsBindingObserver {
                                   selected: selected,
                                   label: 'Foto ${index + 1}',
                                   child: InkWell(
-                                    onTap: () {
-                                      touchFeedback();
-                                      update(() => shown = item);
-                                    },
+                                    onTap: () => select(index),
                                     child: Container(
                                       width: 50,
                                       padding: const EdgeInsets.all(2),
@@ -1642,29 +1764,39 @@ class _AlbumState extends State<Album> with WidgetsBindingObserver {
                                   reviewing
                                       ? 'Guardar apunte'
                                       : 'Cambiar materia',
-                                  () async {
-                                    if (reviewing) {
-                                      Navigator.pop(ctx, suggested);
-                                    } else {
-                                      final value = await chooseSubject(
-                                        ctx,
-                                        suggested,
-                                      );
-                                      if (ctx.mounted && value != null) {
-                                        Navigator.pop(ctx, value);
-                                      }
-                                    }
-                                  },
+                                  saving
+                                      ? null
+                                      : () async {
+                                          if (reviewing) {
+                                            Navigator.pop(ctx, suggested);
+                                          } else {
+                                            final value = await chooseSubject(
+                                              ctx,
+                                              suggested,
+                                            );
+                                            if (ctx.mounted &&
+                                                context.mounted &&
+                                                value != null) {
+                                              await applyInViewer(value);
+                                            }
+                                          }
+                                        },
                                   primary: true,
                                   icon: reviewing
                                       ? Icons.check_rounded
                                       : Icons.edit_outlined,
                                 ),
                                 TextButton.icon(
-                                  onPressed: () {
-                                    touchFeedback();
-                                    Navigator.pop(ctx, '!');
-                                  },
+                                  onPressed: saving
+                                      ? null
+                                      : () async {
+                                          touchFeedback();
+                                          if (reviewing) {
+                                            Navigator.pop(ctx, '!');
+                                          } else {
+                                            await applyInViewer('!');
+                                          }
+                                        },
                                   icon: const Icon(
                                     Icons.visibility_off_outlined,
                                     size: 19,
@@ -1698,17 +1830,35 @@ class _AlbumState extends State<Album> with WidgetsBindingObserver {
         ),
       ),
     );
-    p = shown;
-    if (tag == null || !mounted) return;
+    if (tag != null && mounted) await persistPhotoTag(shown, tag);
+  }
+
+  Future<bool> persistPhotoTag(
+    Map p,
+    String tag, {
+    VoidCallback? onUndo,
+  }) async {
     try {
       await channel.invokeMethod('tag', {'id': p['id'], 'tag': tag});
       await sync();
-      if (!mounted) return;
+      if (!mounted) return true;
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(
           SnackBar(
             backgroundColor: mint,
+            behavior: onUndo == null
+                ? SnackBarBehavior.fixed
+                : SnackBarBehavior.floating,
+            // Keep confirmation above the editing controls during batch review.
+            margin: onUndo == null
+                ? null
+                : EdgeInsets.fromLTRB(
+                    12,
+                    0,
+                    12,
+                    MediaQuery.sizeOf(context).height * .32,
+                  ),
             content: Text(
               tag == '!'
                   ? 'Oculta de Quaterno. Original intacto.'
@@ -1725,6 +1875,7 @@ class _AlbumState extends State<Album> with WidgetsBindingObserver {
                     'tag': p['fixed'] ? p['tag'] : null,
                   });
                   await sync();
+                  onUndo?.call();
                 } catch (_) {
                   if (mounted) {
                     ScaffoldMessenger.of(context).showSnackBar(
@@ -1740,6 +1891,7 @@ class _AlbumState extends State<Album> with WidgetsBindingObserver {
             ),
           ),
         );
+      return true;
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -1748,6 +1900,7 @@ class _AlbumState extends State<Album> with WidgetsBindingObserver {
           ),
         );
       }
+      return false;
     }
   }
 

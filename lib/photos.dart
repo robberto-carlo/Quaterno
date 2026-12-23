@@ -110,3 +110,61 @@ class _PhotoState extends State<Photo> {
         : placeholder(c, failed: s.connectionState == ConnectionState.done),
   );
 }
+
+/// A horizontal drag changes photos only while the image is not zoomed.
+class SwipePhoto extends StatefulWidget {
+  const SwipePhoto({
+    super.key,
+    required this.child,
+    this.onPrevious,
+    this.onNext,
+  });
+
+  final Widget child;
+  final VoidCallback? onPrevious;
+  final VoidCallback? onNext;
+
+  @override
+  State<SwipePhoto> createState() => _SwipePhotoState();
+}
+
+class _SwipePhotoState extends State<SwipePhoto> {
+  final transform = TransformationController();
+  Offset movement = Offset.zero;
+  bool canSwipe = false;
+
+  bool get unzoomed => transform.value.getMaxScaleOnAxis() <= 1.01;
+
+  @override
+  void dispose() {
+    transform.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => InteractiveViewer(
+    transformationController: transform,
+    maxScale: 5,
+    onInteractionStart: (details) {
+      movement = Offset.zero;
+      canSwipe = unzoomed && details.pointerCount == 1;
+    },
+    onInteractionUpdate: (details) {
+      if (details.pointerCount != 1 || !unzoomed) canSwipe = false;
+      movement += details.focalPointDelta;
+    },
+    onInteractionEnd: (_) {
+      if (!canSwipe || !unzoomed) return;
+      if (movement.dx.abs() < 60 ||
+          movement.dx.abs() < movement.dy.abs() * 1.4) {
+        return;
+      }
+      if (movement.dx < 0) {
+        widget.onNext?.call();
+      } else {
+        widget.onPrevious?.call();
+      }
+    },
+    child: widget.child,
+  );
+}
