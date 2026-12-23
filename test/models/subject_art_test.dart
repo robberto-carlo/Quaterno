@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:margen/models/subject_art.dart';
 import 'package:margen/theme/app_theme.dart';
 import 'package:margen/widgets/notebook_cover.dart';
+import '../helpers/test_environment.dart';
 
 void main() {
   test('subject visuals recognize Spanish names and fallback', () {
@@ -21,8 +22,7 @@ void main() {
   });
 
   testWidgets('illustrated cover renders in narrow layouts', (tester) async {
-    await tester.binding.setSurfaceSize(const Size(320, 640));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await setScreenSize(tester, const Size(320, 640));
     await tester.pumpWidget(
       MaterialApp(
         theme: buildAppTheme(),

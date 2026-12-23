@@ -3,10 +3,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:margen/models/class_slot.dart';
 import 'package:margen/screens/album/album_screen.dart';
-import 'package:margen/services/platform_channel.dart';
 import 'package:margen/theme/app_theme.dart';
 import 'package:margen/utils/date_time.dart';
 import 'package:margen/widgets/app_button.dart';
+import '../../helpers/test_environment.dart';
 
 void main() {
   test('ending classes keeps past weeks and drops future ones', () {
@@ -51,8 +51,6 @@ void main() {
     testWidgets('folders are created, edited and deleted x$scale', (
       tester,
     ) async {
-      final messenger =
-          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
       var settings = jsonEncode({
         'names': ['Física', 'Cálculo', 'Arte'],
         'slots': [
@@ -63,7 +61,7 @@ void main() {
       Map saved() => jsonDecode(settings) as Map;
       Map? deleted;
       var fail = false;
-      messenger.setMockMethodCallHandler(platformChannel, (call) async {
+      mockPlatform((call) async {
         switch (call.method) {
           case 'settings':
             return settings;
@@ -96,11 +94,7 @@ void main() {
           ],
         };
       });
-      addTearDown(
-        () => messenger.setMockMethodCallHandler(platformChannel, null),
-      );
-      await tester.binding.setSurfaceSize(size);
-      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await setScreenSize(tester, size);
       tester.platformDispatcher.textScaleFactorTestValue = scale;
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
       await tester.pumpWidget(
@@ -241,11 +235,9 @@ void main() {
   testWidgets('a long list keeps saving in sight and skips other folders', (
     tester,
   ) async {
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     final loose = [for (var i = 1; i <= 25; i++) 'Materia $i'];
     Map? saved;
-    messenger.setMockMethodCallHandler(platformChannel, (call) async {
+    mockPlatform((call) async {
       if (call.method == 'settings') {
         return jsonEncode({
           'names': ['Física', 'Química', 'Historia', ...loose],
@@ -258,12 +250,8 @@ void main() {
       }
       return {'access': 2, 'errors': 0, 'remaining': 0, 'items': []};
     });
-    addTearDown(
-      () => messenger.setMockMethodCallHandler(platformChannel, null),
-    );
     // Tall enough to lay out every card; the sheet is still longer.
-    await tester.binding.setSurfaceSize(const Size(390, 850));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await setScreenSize(tester, const Size(390, 850));
     await tester.pumpWidget(
       MaterialApp(theme: buildAppTheme(), home: const AlbumScreen()),
     );

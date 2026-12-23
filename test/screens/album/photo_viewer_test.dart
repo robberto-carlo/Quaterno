@@ -1,23 +1,21 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:margen/screens/album/album_screen.dart';
-import 'package:margen/services/platform_channel.dart';
 import 'package:margen/widgets/photo_image.dart';
 import 'package:margen/widgets/swipeable_photo.dart';
+import '../../helpers/test_environment.dart';
 
 void main() {
   testWidgets(
     'viewer swipes, retags and hides the shown photo without leaving',
     (tester) async {
-      final messenger =
-          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
       final tags = <String, String?>{
         'a': 'Álgebra',
         'b': 'Física',
         'c': 'Cálculo',
       };
       final writes = <Map>[];
-      messenger.setMockMethodCallHandler(platformChannel, (call) async {
+      mockPlatform((call) async {
         if (call.method == 'settings') {
           return '{"names":["Álgebra","Física","Cálculo"],"slots":[]}';
         }
@@ -52,11 +50,7 @@ void main() {
           ],
         };
       });
-      addTearDown(
-        () => messenger.setMockMethodCallHandler(platformChannel, null),
-      );
-      await tester.binding.setSurfaceSize(const Size(390, 850));
-      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await setScreenSize(tester, const Size(390, 850));
       await tester.pumpWidget(const MaterialApp(home: AlbumScreen()));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Álgebra').first);
@@ -187,9 +181,7 @@ void main() {
     testWidgets('viewer adapts to ${config.$1} at text scale ${config.$2}', (
       tester,
     ) async {
-      final messenger =
-          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-      messenger.setMockMethodCallHandler(platformChannel, (call) async {
+      mockPlatform((call) async {
         if (call.method == 'settings') {
           return '{"names":["Álgebra","Física"],"slots":[]}';
         }
@@ -220,11 +212,7 @@ void main() {
           ],
         };
       });
-      addTearDown(
-        () => messenger.setMockMethodCallHandler(platformChannel, null),
-      );
-      await tester.binding.setSurfaceSize(config.$1);
-      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await setScreenSize(tester, config.$1);
       await tester.pumpWidget(
         MaterialApp(
           builder: (context, child) => MediaQuery(

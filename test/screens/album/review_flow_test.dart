@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:margen/screens/album/album_screen.dart';
-import 'package:margen/services/platform_channel.dart';
 import 'package:margen/theme/app_theme.dart';
+import '../../helpers/test_environment.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -10,11 +10,9 @@ void main() {
   testWidgets(
     'review accepts, reassigns, hides and undoes without touching the original',
     (tester) async {
-      final messenger =
-          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
       String? tag;
       final writes = <dynamic>[];
-      messenger.setMockMethodCallHandler(platformChannel, (call) async {
+      mockPlatform((call) async {
         switch (call.method) {
           case 'settings':
             return '{"names":["Física","Cálculo"],"slots":[{"name":"Física","day":1,"start":480,"end":540}]}';
@@ -43,8 +41,7 @@ void main() {
             };
         }
       });
-      await tester.binding.setSurfaceSize(const Size(360, 800));
-      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await setScreenSize(tester, const Size(360, 800));
       await tester.pumpWidget(
         MaterialApp(theme: buildAppTheme(), home: const AlbumScreen()),
       );
@@ -81,23 +78,19 @@ void main() {
         findsOneWidget,
       );
       expect(tester.takeException(), isNull);
-      messenger.setMockMethodCallHandler(platformChannel, null);
     },
   );
 
   testWidgets('navigation remains readable with large text at 320dp', (
     tester,
   ) async {
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-    messenger.setMockMethodCallHandler(platformChannel, (call) async {
+    mockPlatform((call) async {
       if (call.method == 'settings') {
         return '{"names":["Física","Cálculo"],"slots":[]}';
       }
       return {'access': 2, 'errors': 0, 'remaining': 0, 'items': []};
     });
-    await tester.binding.setSurfaceSize(const Size(320, 640));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await setScreenSize(tester, const Size(320, 640));
     await tester.pumpWidget(
       MaterialApp(
         theme: buildAppTheme(),
@@ -119,6 +112,5 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     expect(find.text('0 materias · 0 sesiones semanales'), findsOneWidget);
-    messenger.setMockMethodCallHandler(platformChannel, null);
   });
 }

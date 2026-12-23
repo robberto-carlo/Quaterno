@@ -2,15 +2,13 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:margen/screens/album/album_screen.dart';
-import 'package:margen/services/platform_channel.dart';
+import '../../helpers/test_environment.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   testWidgets('edits a subject and preserves its schedule', (tester) async {
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     Map<dynamic, dynamic>? rename;
-    messenger.setMockMethodCallHandler(platformChannel, (call) async {
+    mockPlatform((call) async {
       switch (call.method) {
         case 'pickSchedule':
           return {
@@ -27,8 +25,7 @@ void main() {
           return {'access': 2, 'items': [], 'errors': 0, 'remaining': 0};
       }
     });
-    await tester.binding.setSurfaceSize(const Size(360, 800));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await setScreenSize(tester, const Size(360, 800));
     await tester.pumpWidget(const MaterialApp(home: AlbumScreen()));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Materias'));
@@ -69,6 +66,5 @@ void main() {
     await tester.tap(find.text('Cancelar'));
     await tester.pumpAndSettle();
     expect(find.text('Servicio comunitario'), findsNothing);
-    messenger.setMockMethodCallHandler(platformChannel, null);
   });
 }

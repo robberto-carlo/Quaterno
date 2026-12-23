@@ -2,8 +2,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:margen/screens/album/album_screen.dart';
-import 'package:margen/services/platform_channel.dart';
 import 'package:margen/theme/app_theme.dart';
+import '../../helpers/test_environment.dart';
 
 /// Two days: a and b on Monday (Física, Cálculo), c and d on Tuesday (Física).
 class Phone {
@@ -59,14 +59,8 @@ void main() {
     double scale = 1,
   }) async {
     final phone = Phone();
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-    messenger.setMockMethodCallHandler(platformChannel, phone.call);
-    addTearDown(
-      () => messenger.setMockMethodCallHandler(platformChannel, null),
-    );
-    await tester.binding.setSurfaceSize(size);
-    addTearDown(() => tester.binding.setSurfaceSize(null));
+    mockPlatform(phone.call);
+    await setScreenSize(tester, size);
     tester.platformDispatcher.textScaleFactorTestValue = scale;
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     await tester.pumpWidget(

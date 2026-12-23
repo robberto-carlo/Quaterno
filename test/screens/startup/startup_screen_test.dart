@@ -3,25 +3,19 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:margen/screens/album/album_screen.dart';
 import 'package:margen/screens/startup/startup_screen.dart';
-import 'package:margen/services/platform_channel.dart';
+import '../../helpers/test_environment.dart';
 
 void main() {
   testWidgets('startup progress disappears with the first real scan response', (
     tester,
   ) async {
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     final scan = Completer<Map>();
-    messenger.setMockMethodCallHandler(platformChannel, (call) async {
+    mockPlatform((call) async {
       if (call.method == 'settings') return '{"names":[],"slots":[]}';
       if (call.method == 'scan') return scan.future;
       return null;
     });
-    addTearDown(
-      () => messenger.setMockMethodCallHandler(platformChannel, null),
-    );
-    await tester.binding.setSurfaceSize(const Size(360, 780));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await setScreenSize(tester, const Size(360, 780));
     await tester.pumpWidget(const MaterialApp(home: AlbumScreen()));
     await tester.pump();
     expect(find.byType(StartupScreen), findsOneWidget);
@@ -95,15 +89,10 @@ void main() {
   testWidgets('failed initial read exits loading instead of getting stuck', (
     tester,
   ) async {
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-    messenger.setMockMethodCallHandler(platformChannel, (call) async {
+    mockPlatform((call) async {
       if (call.method == 'settings') throw StateError('test failure');
       return null;
     });
-    addTearDown(
-      () => messenger.setMockMethodCallHandler(platformChannel, null),
-    );
     await tester.pumpWidget(const MaterialApp(home: AlbumScreen()));
     await tester.pumpAndSettle();
     expect(find.byType(StartupScreen), findsNothing);

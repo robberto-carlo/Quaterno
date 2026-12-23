@@ -49,7 +49,7 @@ lib/
   services/     canal con Android, lectura e importación del PDF, caché de miniaturas
   theme/        colores y tema
   utils/        fechas, conteos y vibración
-test/           pruebas con la misma organización que lib
+test/           pruebas con la misma organización que lib; helpers tiene lo que comparten
 ```
 
 La pantalla `screens/album/` comparte un solo estado: `album_screen.dart` lo guarda y cada sección está en su propio archivo.

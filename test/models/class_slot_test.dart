@@ -6,12 +6,12 @@ void main() {
   final slots = [
     {'day': 1, 'start': 480, 'end': 540, 'name': 'Física'},
   ];
-  test('inicio incluido y final excluido', () {
+  test('a class includes its start time and excludes its end', () {
     expect(subjectAt(DateTime(2026, 1, 5, 8), slots), 'Física');
     expect(subjectAt(DateTime(2026, 1, 5, 9), slots), '');
     expect(subjectAt(DateTime(2026, 1, 6, 8), slots), '');
   });
-  test('solapamiento no fuerza una materia', () {
+  test('overlapping classes do not pick a subject', () {
     expect(
       subjectAt(DateTime(2026, 1, 5, 8, 20), [
         ...slots,
@@ -20,5 +20,8 @@ void main() {
       '',
     );
   });
-  test('hora local', () => expect(formatTime(539), '08:59'));
+  test(
+    'minutes are shown as a clock time',
+    () => expect(formatTime(539), '08:59'),
+  );
 }

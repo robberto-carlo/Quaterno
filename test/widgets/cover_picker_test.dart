@@ -4,10 +4,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:margen/models/cover_style.dart';
 import 'package:margen/models/subject_art.dart';
 import 'package:margen/screens/album/album_screen.dart';
-import 'package:margen/services/platform_channel.dart';
 import 'package:margen/theme/app_theme.dart';
 import 'package:margen/widgets/cover_picker.dart';
 import 'package:margen/widgets/notebook_cover.dart';
+import '../helpers/test_environment.dart';
 
 void main() {
   testWidgets('automatic photo fills its cover without a notebook inset', (
@@ -52,8 +52,6 @@ void main() {
   testWidgets(
     'create, customize, rename and restore a subject without losing its schedule',
     (tester) async {
-      final messenger =
-          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
       Map settings = {
         'names': ['Física'],
         'slots': [
@@ -64,7 +62,7 @@ void main() {
       final photo = base64Decode(
         'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
       );
-      messenger.setMockMethodCallHandler(platformChannel, (call) async {
+      mockPlatform((call) async {
         if (call.method == 'settings') return jsonEncode(settings);
         if (call.method == 'save') {
           settings = jsonDecode(call.arguments);
@@ -80,11 +78,7 @@ void main() {
         }
         return {'access': 2, 'items': [], 'errors': 0, 'remaining': 0};
       });
-      addTearDown(
-        () => messenger.setMockMethodCallHandler(platformChannel, null),
-      );
-      await tester.binding.setSurfaceSize(const Size(360, 780));
-      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await setScreenSize(tester, const Size(360, 780));
       await tester.pumpWidget(
         MaterialApp(
           theme: buildAppTheme(dark: true),
@@ -155,11 +149,9 @@ void main() {
   testWidgets('create a subject with a chosen cover and cancel a later edit', (
     tester,
   ) async {
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     Map setting = {'names': [], 'slots': []};
     int saves = 0;
-    messenger.setMockMethodCallHandler(platformChannel, (call) async {
+    mockPlatform((call) async {
       if (call.method == 'settings') return jsonEncode(setting);
       if (call.method == 'save') {
         saves++;
@@ -168,11 +160,7 @@ void main() {
       }
       return {'access': 2, 'items': [], 'errors': 0, 'remaining': 0};
     });
-    addTearDown(
-      () => messenger.setMockMethodCallHandler(platformChannel, null),
-    );
-    await tester.binding.setSurfaceSize(const Size(360, 780));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await setScreenSize(tester, const Size(360, 780));
     await tester.pumpWidget(
       MaterialApp(theme: buildAppTheme(), home: const AlbumScreen()),
     );

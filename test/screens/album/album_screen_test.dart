@@ -2,18 +2,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:margen/screens/album/album_screen.dart';
-import 'package:margen/services/platform_channel.dart';
+import '../../helpers/test_environment.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  final messenger =
-      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
   for (final permission in [0, 1, 2]) {
-    testWidgets('Estado de acceso $permission y agenda', (tester) async {
+    testWidgets('photo access $permission shows the right home and timetable', (
+      tester,
+    ) async {
       final calls = <String>[];
-      messenger.setMockMethodCallHandler(platformChannel, (
-        MethodCall call,
-      ) async {
+      mockPlatform((MethodCall call) async {
         calls.add(call.method);
         if (call.method == 'settings') {
           return '{"names":["Física"],"slots":[{"name":"Física","day":1,"start":480,"end":540}]}';
@@ -27,8 +25,7 @@ void main() {
               '{"names":["Física"],"slots":[{"name":"Física","day":1,"start":480,"end":540}]}',
         };
       });
-      await tester.binding.setSurfaceSize(const Size(360, 800));
-      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await setScreenSize(tester, const Size(360, 800));
       await tester.pumpWidget(const MaterialApp(home: AlbumScreen()));
       await tester.pumpAndSettle();
       expect(calls, ['settings', 'scan']);
@@ -47,7 +44,6 @@ void main() {
       await tester.tap(find.byTooltip('Materias'));
       await tester.pumpAndSettle();
       expect(find.text('Física'), findsOneWidget);
-      messenger.setMockMethodCallHandler(platformChannel, null);
     });
   }
 }

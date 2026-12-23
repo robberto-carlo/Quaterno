@@ -2,10 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:margen/app.dart';
 import 'package:margen/screens/album/album_screen.dart';
-import 'package:margen/services/platform_channel.dart';
 import 'package:margen/theme/app_palette.dart';
 import 'package:margen/theme/app_theme.dart';
 import 'package:margen/widgets/bottom_dock.dart';
+import '../helpers/test_environment.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -13,11 +13,9 @@ void main() {
   testWidgets('both themes switch, persist, and keep navigation usable', (
     tester,
   ) async {
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     String saved = 'paper';
     final writes = <String>[];
-    messenger.setMockMethodCallHandler(platformChannel, (call) async {
+    mockPlatform((call) async {
       switch (call.method) {
         case 'getTheme':
           return saved;
@@ -31,11 +29,7 @@ void main() {
           return {'access': 2, 'errors': 0, 'remaining': 0, 'items': []};
       }
     });
-    await tester.binding.setSurfaceSize(const Size(320, 720));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
-    addTearDown(
-      () => messenger.setMockMethodCallHandler(platformChannel, null),
-    );
+    await setScreenSize(tester, const Size(320, 720));
     Future<void> start() async {
       await tester.pumpWidget(const QuaternoApp());
       await tester.pumpAndSettle();
@@ -84,8 +78,7 @@ void main() {
   testWidgets('Quaterno navigation stays compact and legible in both themes', (
     tester,
   ) async {
-    await tester.binding.setSurfaceSize(const Size(320, 720));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await setScreenSize(tester, const Size(320, 720));
     for (final dark in [false, true]) {
       for (final scale in [1.0, 1.3, 2.0]) {
         var selected = 0;
@@ -127,10 +120,8 @@ void main() {
   testWidgets(
     'filmstrip selection applies the manual tag only to the selected photo',
     (tester) async {
-      final messenger =
-          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
       final writes = <Map>[];
-      messenger.setMockMethodCallHandler(platformChannel, (call) async {
+      mockPlatform((call) async {
         switch (call.method) {
           case 'settings':
             return '{"names":["Física"],"slots":[]}';
@@ -158,11 +149,7 @@ void main() {
             };
         }
       });
-      addTearDown(
-        () => messenger.setMockMethodCallHandler(platformChannel, null),
-      );
-      await tester.binding.setSurfaceSize(const Size(390, 850));
-      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await setScreenSize(tester, const Size(390, 850));
       await tester.pumpWidget(
         MaterialApp(
           theme: buildAppTheme(dark: true),
@@ -187,10 +174,8 @@ void main() {
   testWidgets('explicit import forwards only the selected subject', (
     tester,
   ) async {
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     final imports = <dynamic>[];
-    messenger.setMockMethodCallHandler(platformChannel, (call) async {
+    mockPlatform((call) async {
       if (call.method == 'settings') return '{"names":["Física"],"slots":[]}';
       if (call.method == 'pick') {
         imports.add(call.arguments);
@@ -198,11 +183,7 @@ void main() {
       }
       return {'access': 2, 'errors': 0, 'remaining': 0, 'items': []};
     });
-    addTearDown(
-      () => messenger.setMockMethodCallHandler(platformChannel, null),
-    );
-    await tester.binding.setSurfaceSize(const Size(320, 720));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await setScreenSize(tester, const Size(320, 720));
     await tester.pumpWidget(
       MaterialApp(
         theme: buildAppTheme(dark: true),
@@ -236,19 +217,13 @@ void main() {
   testWidgets('every part of the album takes its colors from the theme', (
     tester,
   ) async {
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-    messenger.setMockMethodCallHandler(platformChannel, (call) async {
+    mockPlatform((call) async {
       if (call.method == 'settings') {
         return '{"names":["Física"],"slots":[{"name":"Física","day":1,"start":480,"end":540}]}';
       }
       return {'access': 2, 'errors': 0, 'remaining': 0, 'items': []};
     });
-    addTearDown(
-      () => messenger.setMockMethodCallHandler(platformChannel, null),
-    );
-    await tester.binding.setSurfaceSize(const Size(390, 850));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await setScreenSize(tester, const Size(390, 850));
     final theme = buildAppTheme(dark: true);
     await tester.pumpWidget(
       MaterialApp(theme: theme, home: const AlbumScreen()),
