@@ -53,4 +53,4 @@ Musica y efectos originales, sintetizados para este video.
 Interfaz real de Quaterno con datos ficticios.
 Referencia de estilo: LuxAlgo, TikTok 7719557831837420830. No se reutilizo su imagen, texto ni sonido.
 
-The selected trailer is a lighter 1280 x 720, 60 FPS re-encode of the local final export. The GIFs are silent excerpts of that trailer. The screens use fictional demo data; the trailer includes editorial camera and pointer animations and is not a live device benchmark.
+The selected trailer is a 1920 x 1080, 60 FPS re-encode of the local final export. The GIFs are silent excerpts of that trailer. The screens use fictional demo data; the trailer includes editorial camera and pointer animations and is not a live device benchmark.

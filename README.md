@@ -280,4 +280,4 @@ Quaterno's original source code is licensed under the [MIT License](LICENSE). Th
 
 The 52-second trailer demonstrates timetable import, rescheduling a class, automatic photo organization, and the review of seven uncertain photos. It uses the real interface with fictional data. Camera and pointer movements are editorial animations and do not represent measured app performance.
 
-**Video:** 1280 × 720, 60 FPS, web-optimized version. [Credits and licenses](docs/media/CREDITS.txt).
+**Video:** 1920 × 1080, 60 FPS, Full HD. [Credits and licenses](docs/media/CREDITS.txt).
