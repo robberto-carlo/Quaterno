@@ -256,6 +256,8 @@ Key files:
 
 - **Shared availability (planned):** Add friends' timetables with their permission and select the people you want to meet. Quaterno would compare their schedules and show when everyone is free. Change the group at any time or restrict the meeting window, for example from 09:00 to 19:00.
 
+- **iOS support (planned):** Bring Quaterno to iPhone, with native photo-library access, on-device recognition, and the same schedule and photo organization experience.
+
 ## Developer
 
 <p align="center"><a href="https://github.com/robberto-carlo">Roberto Carlo Ponce</a></p>
