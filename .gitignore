@@ -79,3 +79,9 @@ app.*.map.json
 /*.db
 /*.sqlite
 /*.sqlite3
+
+# Local trailer production workspace (never publish)
+/.trailer/
+
+# Local APKs, personal timetables and private test photos (never publish)
+/.pruebas/
