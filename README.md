@@ -11,11 +11,13 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/Version-v1.5.18-7855D9?style=for-the-badge" alt="Version 1.5.18">
-  <img src="https://img.shields.io/badge/Android-10%2B-3DDC84?style=for-the-badge" alt="Android 10 or later">
+  <img src="https://img.shields.io/badge/Platform-Android%2010%2B-3DDC84?style=for-the-badge" alt="Android 10 or later">
+  <img src="https://img.shields.io/badge/License-MIT-C68C35?style=for-the-badge" alt="MIT License">
+</p>
+<p align="center">
   <img src="https://img.shields.io/badge/Flutter-3.41.9-02569B?style=for-the-badge" alt="Flutter 3.41.9">
   <img src="https://img.shields.io/badge/Dart-3.11.5-0175C2?style=for-the-badge" alt="Dart 3.11.5">
-  <img src="https://img.shields.io/badge/OCR-ML%20Kit-4285F4?style=for-the-badge" alt="Google ML Kit">
-  <img src="https://img.shields.io/badge/License-MIT-C68C35?style=for-the-badge" alt="MIT License">
+  <img src="https://img.shields.io/badge/Recognition-ML%20Kit-4285F4?style=for-the-badge" alt="Google ML Kit">
 </p>
 
 ---
