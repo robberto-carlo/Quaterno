@@ -26,7 +26,7 @@
 
 Quaterno is an **Android app that automatically organizes class-note photos** by subject and schedule. I built it because finding a photo of a whiteboard or notebook among hundreds of everyday pictures was becoming increasingly difficult.
 
-You can keep using your regular camera. Quaterno matches each photo's capture time to your class schedule to identify its subject. **Flutter and Dart** power the interface, calendar, and timetable parsing; **Kotlin and Google ML Kit** handle gallery access and on-device recognition. Uncertain photos are sent for review, and the originals are never modified.
+You can keep using your regular camera. Quaterno matches each photo's capture time to your class schedule to identify its subject. **Flutter and Dart** power the interface, calendar, and timetable parsing; native Android integration handles gallery access, and **Google ML Kit** provides on-device recognition. Uncertain photos are sent for review, and the originals are never modified.
 
 **Example:** You take a photo on Monday at 10:48. Your schedule shows Calculus from 10:00 to 11:30. If the image looks like class notes, it automatically appears in Calculus.
 
@@ -186,7 +186,7 @@ flutter build apk --release --target-platform android-arm64 --split-per-abi
 
 Tests cover PDF parsing, the calendar, photo review, subjects and folders, themes, thumbnail caching, and the photo viewer.
 
-The Kotlin schedule filter has a standalone test that does not require Android. Compile `ClassSchedule.kt` and `test/native/ClassScheduleTest.kt` together, then run `dev.carlo.quaterno.ClassScheduleTestKt`.
+The native schedule filter has a standalone test that does not require Android. Compile `ClassSchedule.kt` and `test/native/ClassScheduleTest.kt` together, then run `dev.carlo.quaterno.ClassScheduleTestKt`.
 
 - **Last verification:** All 75 Flutter tests passed and `flutter analyze` reported no issues (December 23, 2026).
 - The latest local test APK is **v1.5.18** (version code `2067`). The version in `pubspec.yaml` is `1.5.7+35` because it is overridden during the build.
@@ -237,7 +237,7 @@ Key files:
 | Technology | Purpose |
 | --- | --- |
 | [Flutter](https://flutter.dev/) / [Dart](https://dart.dev/) | Interface, state management, and schedule |
-| [Kotlin](https://kotlinlang.org/) | Native Android integration |
+| [Android](https://developer.android.com/) | Native integration |
 | [Google ML Kit](https://developers.google.com/ml-kit) | On-device image and text recognition |
 | [Android MediaStore](https://developer.android.com/training/data-storage/shared/media) | Gallery access and photo timestamps |
 | [Remotion](https://www.remotion.dev/) / [Three.js](https://threejs.org/) | Trailer production and 3D interface animation |
