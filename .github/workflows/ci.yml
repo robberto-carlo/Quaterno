@@ -1,0 +1,41 @@
+name: Quaterno CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Flutter 3.41.9
+        run: |
+          git clone --depth 1 --branch 3.41.9 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          test "$(git -C "$RUNNER_TEMP/flutter" rev-parse HEAD)" = 00b0c91f06209d9e4a41f71b7a512d6eb3b9c694
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+
+      - name: Resolve locked dependencies
+        run: flutter pub get --enforce-lockfile
+
+      - name: Analyze
+        run: flutter analyze --no-pub
+
+      - name: Flutter unit and widget tests
+        run: flutter test --no-pub --concurrency=1
+
+      - name: Native schedule tests
+        run: |
+          kotlinc android/app/src/main/kotlin/dev/carlo/quaterno/ClassSchedule.kt \
+            test/native/ClassScheduleTest.kt -include-runtime -d "$RUNNER_TEMP/schedule-tests.jar"
+          java -jar "$RUNNER_TEMP/schedule-tests.jar"
