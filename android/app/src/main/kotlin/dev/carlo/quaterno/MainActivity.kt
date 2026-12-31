@@ -112,7 +112,10 @@ class MainActivity : FlutterActivity() {
                 else -> (if(call.method=="image") thumbnails else queue).execute {
                     try{
                         r.success(when(call.method){
-                            "scan" -> scan(ClassSchedule(call.argument<List<Map<String, Any?>>>("slots").orEmpty()))
+                            "scan" -> scan(
+                                ClassSchedule(call.argument<List<Map<String, Any?>>>("slots").orEmpty()),
+                                call.argument<List<String>>("skipSources").orEmpty().toSet()
+                            )
                             "image" -> readPhoto(
                                 Uri.parse(call.argument<String>("id")),
                                 call.argument<Int>("size")!!
@@ -261,15 +264,15 @@ class MainActivity : FlutterActivity() {
     }
 
     /** Camera photos taken during a class, plus the ones added by hand. */
-    private fun scan(schedule: ClassSchedule): Map<String, Any> {
+    private fun scan(schedule: ClassSchedule, skipSources: Set<String>): Map<String, Any> {
         val items = mutableListOf<Map<String, Any>>()
         val seen = mutableSetOf<String>()
-        var failures = 0
+        val failedSources = mutableSetOf<String>()
         var processed = 0
         var remaining = 0
 
         fun add(id: String, src: String, time: Long, version: Long, screen: Boolean, added: Long = 0) {
-            if (!seen.add(id)) return
+            if (src in skipSources || src in failedSources || !seen.add(id)) return
             val tag = prefs.getString("tag$id", null)
             if (tag == "!") return
             val suggested = if (tag == null) schedule.subject(time) ?: return else ""
@@ -292,8 +295,8 @@ class MainActivity : FlutterActivity() {
                     }
                     prefs.edit().putInt(key, state).apply()
                 } catch (e: Exception) {
-                    // Failed reads must be retried instead of cached as rejections.
-                    failures++
+                    // Retry in a later sync, without caching a false rejection.
+                    failedSources.add(src)
                     return
                 }
             }
@@ -310,7 +313,9 @@ class MainActivity : FlutterActivity() {
 
         for ((key, value) in prefs.all) {
             if (!key.startsWith("manual")) continue
-            val uri = Uri.parse(value.toString())
+            val src = value.toString()
+            if (src in skipSources || src in failedSources) continue
+            val uri = Uri.parse(src)
             runCatching {
                 contentResolver.openFileDescriptor(uri, "r")!!.close()
                 val time = runCatching {
@@ -319,7 +324,7 @@ class MainActivity : FlutterActivity() {
                     }
                 }.getOrNull() ?: 0L
                 add(key.drop(6), uri.toString(), time, 0, false)
-            }.onFailure { failures++ }
+            }.onFailure { failedSources.add(src) }
         }
 
         val base = MediaStore.Images.Media.EXTERNAL_CONTENT_URI
@@ -342,6 +347,9 @@ class MainActivity : FlutterActivity() {
                 }
             }
         }
-        return mapOf("access" to access(), "items" to items, "remaining" to remaining, "errors" to failures)
+        return mapOf(
+            "access" to access(), "items" to items, "remaining" to remaining,
+            "errors" to failedSources.size, "failedSources" to failedSources.toList()
+        )
     }
 }

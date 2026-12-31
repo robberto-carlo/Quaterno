@@ -174,10 +174,13 @@ abstract class _AlbumScreenBase extends State<AlbumScreen>
         setState(() => initialized = true);
       }
       if (action != null) await platformChannel.invokeMethod(action, target);
+      // Retry failed sources on the next sync, not in every batch of this one.
+      final failedSources = <String>{};
       do {
         scanAgain = false;
         final data = await platformChannel.invokeMethod('scan', {
           'slots': slots,
+          'skipSources': failedSources.toList(),
         });
         if (!mounted || !isForeground) break;
 
@@ -200,15 +203,15 @@ abstract class _AlbumScreenBase extends State<AlbumScreen>
             unawaited(warmThumbnail(p));
           }
         }
+        failedSources.addAll(
+          List<String>.from(data['failedSources'] ?? const <String>[]),
+        );
         if (data['errors'] > 0) warning = 'Algunas fotos no se pudieron abrir.';
         setState(() => isStarting = false);
         if (remainingPhotos > 0) {
           await Future<void>.delayed(const Duration(milliseconds: 400));
         }
-      } while (mounted &&
-          isForeground &&
-          (remainingPhotos > 0 || scanAgain) &&
-          warning == null);
+      } while (mounted && isForeground && (remainingPhotos > 0 || scanAgain));
     } catch (_) {
       warning = 'No se pudo abrir la galería. Inténtalo de nuevo.';
     }
