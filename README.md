@@ -105,7 +105,7 @@ Reviewing uncertain photos:
 | Photo outside class hours | Skips automatic analysis; it can be added manually. |
 | Schedule changes | Photos without manual assignments are reorganized according to the updated schedule during synchronization. |
 
-The scan processes photos in batches of four to display results progressively and caches classification results to avoid repeating work.
+The scan processes photos in batches of four to display results progressively and caches classification results to avoid repeating work. If an image cannot be opened, Quaterno skips it for the current scan, reports the error, and retries it the next time you synchronize.
 
 ### Schedule and PDF import
 
@@ -156,7 +156,7 @@ Run `flutter doctor` to check for missing development tools.
 ### Using Quaterno
 
 1. **Grant photo access.** Allow all photos or select specific ones.
-2. **Add your schedule.** In the Schedule tab (**Horario**), tap **+** and select **Importar horario del Tec**, or create classes manually. You can try this [sample timetable](docs/examples/sample-timetable.pdf).
+2. **Add your schedule.** In the Schedule tab (**Horario**), tap **+** and select **Importar horario del Tec**, or create classes manually. You can try this [sample timetable](docs/examples/sample-timetable.pdf), which uses fictional dates from December 21–27, 2026; adjust the class dates if you want to test automatic organization with newer photos.
 3. **Take photos as usual** with your phone's camera.
 4. **Return to Quaterno.** The gallery synchronizes when the app opens.
 5. **Review uncertain photos** in the review queue (**Por revisar**). Long-press a photo to select multiple items.
@@ -186,10 +186,18 @@ flutter build apk --release --target-platform android-arm64 --split-per-abi
 
 Tests cover PDF parsing, the calendar, photo review, subjects and folders, themes, thumbnail caching, and the photo viewer.
 
-The native schedule filter has a standalone test that does not require Android. Compile `ClassSchedule.kt` and `test/native/ClassScheduleTest.kt` together, then run `dev.carlo.quaterno.ClassScheduleTestKt`.
+The native schedule filter has a standalone test that does not require Android. With Kotlin and Java installed, run:
 
-- **Last verification:** All 75 Flutter tests passed and `flutter analyze` reported no issues (December 23, 2026).
-- The latest local test APK is **v1.5.18** (version code `2067`). The version in `pubspec.yaml` is `1.5.7+35` because it is overridden during the build.
+```bash
+mkdir -p build
+kotlinc android/app/src/main/kotlin/dev/carlo/quaterno/ClassSchedule.kt test/native/ClassScheduleTest.kt -include-runtime -d build/schedule-tests.jar
+java -jar build/schedule-tests.jar
+```
+
+[GitHub Actions](.github/workflows/ci.yml) runs the analyzer, Flutter unit and widget tests, and the native schedule checks on pushes to `main` and pull requests. The workflow uses Flutter 3.41.9 and resolves the committed dependency lockfile.
+
+- **Last local verification (December 31, 2026):** 76 Flutter tests and 17 native schedule checks passed; static analysis reported no issues. On the Android 15 emulator, a controlled six-photo scan skipped one corrupted image, organized the five valid samples under the matching class, and kept the viewer usable at 200% text size.
+- **Version:** `pubspec.yaml` defines **1.5.18+67**. Flutter uses an architecture-specific offset for split APKs (the ARM64 APK has Android version code `2067`). No manual version override is needed.
 - The APK uses a debug signing key. Configure a separate signing key before distribution and keep it outside the repository.
 
 **Current limitations:**
