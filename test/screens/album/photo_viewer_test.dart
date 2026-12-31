@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:quaterno/screens/album/album_screen.dart';
-import 'package:quaterno/widgets/photo_image.dart';
 import 'package:quaterno/widgets/swipeable_photo.dart';
 import '../../helpers/test_environment.dart';
 
@@ -225,9 +224,16 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.byType(PhotoImage).first);
+      // The list lazily builds photo tiles; large text can push them below
+      // the viewport before the user scrolls.
+      final firstPhoto = find.byKey(const ValueKey(('first', 0)));
+      await tester.scrollUntilVisible(
+        firstPhoto,
+        150,
+        scrollable: find.byType(Scrollable).first,
+      );
       await tester.pumpAndSettle();
-      await tester.tap(find.byType(PhotoImage).first);
+      await tester.tap(firstPhoto);
       await tester.pumpAndSettle();
       expect(find.byType(SwipeablePhoto), findsOneWidget);
       expect(
